@@ -2,10 +2,14 @@
 
 `roadtoycmu` · RTY Buildathon #2 · **Team claudey** · **Track 03 · Video generation**
 
-**Live link:** _deploying (link goes here)_
+**Live link:** [**Open ClassCut in Google Colab**](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb): `Runtime → Run all`; the web app opens inside the notebook (free CPU runtime, about 2–3 min setup). One-command alternative on any machine with Docker: `docker build -t classcut . && docker run -p 7860:7860 classcut`.
 **Demo video (1–2 min):** _link goes here_
 
-**One line:** drop in a recorded lecture, and the agent cuts the filler words and dead air, boosts or removes inaudible student questions, clips the professor's stories, facts and quotes into vertical reels, and makes a 60-second recap. A human approves before anything is exported, and nothing is ever posted.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb)
+
+> Why Colab, not a hosted Space: Hugging Face now requires a paid plan for Docker Spaces, and this app needs ffmpeg and Whisper on a server. The Colab notebook runs the identical app (same code, same UI, same approval gate) on Google's free runtime.
+
+**One line:** drop in a recorded lecture (English, Hindi or Hinglish), and the agent cuts the filler words and dead air, boosts or removes inaudible student questions, clips the professor's stories, facts and quotes into vertical reels, and makes a 60-second recap. A human approves before anything is exported, and nothing is ever posted.
 
 ---
 
@@ -34,6 +38,16 @@ Doing this by hand takes a video editor roughly an hour per lecture. That's why 
 
 ---
 
+## Hindi, English and code-switching
+
+Indian classes switch between Hindi and English mid-sentence, so the harness doesn't assume one language:
+
+- **Transcription follows the switch:** faster-whisper runs with per-segment language detection (`multilingual=True`) instead of locking to the language of the first 30 seconds, with a mixed filler prompt ("um, uh, like… toh, matlab, achha… तो, मतलब"). For Hindi-heavy lectures, set `WHISPER_MODEL=small`; `base` is weak on Hindi (see the eval below).
+- **Hindi fillers:** "matlab", "toh", "yaani", "achha", "haan" (romanised or Devanagari) are real words too, so like "like" they are only cut when set off by commas or pauses.
+- **Cues in three scripts:** story, fact, quote, definition, topic and logistics cues in English, romanised Hinglish ("jab main…", "yaad rakhna…", "ko kehte hain…") and Devanagari ("जब मैं…", "याद रखना…", "कहते हैं…"). The Claude planner reads Hindi natively; the cues back up the fallback planner.
+- **Devanagari captions:** sentence splitting knows the danda (।). Captions use Noto Sans Devanagari with HarfBuzz/raqm shaping in the Docker image, so vowel signs and conjuncts render correctly.
+- **Language-independent by design:** faint-question detection, cut placement, loudness and every render check are acoustic and work the same in any language.
+
 ## How the harness works (Agent = Model + Harness)
 
 ```
@@ -56,7 +70,8 @@ The model never chooses timestamps, never writes caption text, and never reorder
 |---|---|
 | `transcribe` | faster-whisper (runs on the server; audio never goes to a third party) with per-word timestamps |
 | `rms_frames`, `snap_to_silence` | 10 ms energy frames; every cut is placed at the quietest frame in the gap between two words |
-| `analyze_units` | Lecturer speech level, room-noise floor, and the level and SNR (signal-to-noise ratio) of every sentence. Classifies each as lecturer, faint-recoverable or faint-inaudible. |
+| `classify_words`, `analyze_units` | Per-word loudness (so a quiet question glued onto the answer by the transcriber is split off), the lecturer level, the room-noise floor, and the SNR (signal-to-noise ratio) of every sentence: lecturer, faint-recoverable or faint-inaudible |
+| `untranscribed_speech`, `recover_faint_speech` | The "make it heard" loop: finds voiced stretches the transcriber skipped. If their SNR allows, it boosts them to the lecturer's level and re-transcribes them alone; recovered words are kept (boosted, denoised, captioned `Q:`), otherwise the stretch stays cut and marked |
 | `render` | One ffmpeg graph: trim every segment, 20 ms fades at each cut, denoise (`afftdn`) and boost faint questions, join, 9:16 fit-over-blur or crop, burn captions and title PNGs, optional royalty-free synthesised music bed with sidechain ducking, loudness normalisation to −16 LUFS with a true-peak limiter |
 | `loudness_stats` | EBU R128 integrated loudness and true peak |
 | `chunk_words`, `render_caption_pngs` | Caption phrases built **only from transcribed words**; student speech is labelled `Q:` |
