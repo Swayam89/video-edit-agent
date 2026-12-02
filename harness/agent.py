@@ -78,8 +78,8 @@ def analyze(run: Run, src):
                              ", ".join(f"#{u['id']} {u['speech']} (SNR {u['snr_db']} dB)" for u in faint))
         nf_all, nf_cut = audio_analysis.isolate_fillers(tr["words"], units, rms)
         run.save("units.json", units)
-        run.log("fillers", f"{nf_all} filler words heard; {nf_cut} stand alone between silences and will be cut, "
-                           f"{nf_all - nf_cut} sit inside fluent speech and stay (cutting them would make jump cuts)")
+        run.log("fillers", f"{nf_all} filler words heard; {nf_cut} will be cut (every um/uh, plus like/matlab/toh where used "
+                           f"as fillers); {nf_all - nf_cut} are real words in a sentence and stay")
         prefs = load_prefs()
         p = planner.plan(units, tr["words"], prefs, log=run.log)
         run.save("plan.json", p)

@@ -27,6 +27,48 @@ def _to_silence(db, floor, t, direction, limit=0.5, margin=8.0):
     return round(max(0.0, t + direction * limit), 3)
 
 
+def _quiet_edge(db, floor, t, direction, limit, margin=10.0, run=3):
+    """First run of `run` quiet 10 ms frames from t in `direction` within `limit` s, else None."""
+    i, n = int(t / HOP), 0
+    for k in range(int(limit / HOP)):
+        j = i + direction * k
+        if j < 0 or j >= len(db):
+            return None
+        n = n + 1 if db[j] < floor + margin else 0
+        if n >= run:
+            j0 = j - direction * (run - 1)   # start of the quiet run, nearest the filler
+            return round(max(0.0, j0 * HOP + (HOP if direction > 0 else 0.0)), 3)
+    return None
+
+
+def _best_blob(db, floor, t0, t1, margin=10.0, max_len=0.8, min_len=0.08):
+    """Sound bursts (voiced runs separated by >= 50 ms of quiet) in a window around [t0, t1]; return the one
+    overlapping [t0, t1] most, as (start, end) seconds, or None if it is too long to be a lone filler."""
+    a, b = max(0, int((t0 - 0.3) / HOP)), min(len(db), int((t1 + 0.6) / HOP))
+    voiced = db[a:b] > floor + margin
+    blobs, start, quiet = [], None, 0
+    for k, v in enumerate(voiced):
+        if v:
+            if start is None:
+                start = k
+            quiet = 0
+        elif start is not None:
+            quiet += 1
+            if quiet >= 5:
+                blobs.append((start, k - quiet + 1)); start, quiet = None, 0
+    if start is not None:
+        blobs.append((start, len(voiced)))
+    best, score = None, 0.0
+    for s, e in blobs:
+        bs, be = (a + s) * HOP, (a + e) * HOP
+        ov = max(0.0, min(be, t1) - max(bs, t0))
+        if ov > score:
+            best, score = (round(bs, 3), round(be, 3)), ov
+    if best is None or not (min_len <= best[1] - best[0] <= max_len):
+        return None
+    return best
+
+
 def _voiced_frac(db, floor, t0, t1, margin=10.0):
     a, b = max(0, int(t0 / HOP)), max(0, int(t1 / HOP))
     seg = db[a:b]
@@ -93,11 +135,33 @@ def build_edl(words, units, keep_units, rms, max_pause=1.0, drop_fillers=True, d
         fill = sorted(i for u in units if u["id"] in keep for i in u["filler_idx"])
         for i in fill:
             w = words[i]
+            prev_end = words[i - 1]["end"] if i > 0 else 0.0
+            next_start = words[i + 1]["start"] if i + 1 < len(words) else dur
             for n, s in enumerate(segs):
-                if s["start"] < w["start"] and w["end"] < s["end"]:
-                    a = _to_silence(db, floor, w["start"], -1, limit=0.15)
-                    b = _to_silence(db, floor, w["end"], +1, limit=0.15)
-                    if a - s["start"] > 0.1 and s["end"] - b > 0.1:
+                if s["start"] - 0.3 <= w["start"] and w["end"] <= s["end"] + 0.3:
+                    # cut at the quietest 10 ms just before and just after the filler (never into a neighbour word)
+                    # the transcriber's filler timestamps are loose: follow the audio outward to the real
+                    # silence on each side, but never past the neighbouring words
+                    # Find the filler's actual sound: the separate burst of sound (bounded by real silence)
+                    # that best overlaps where the transcriber says the filler is. Its timestamps can be
+                    # off by half a second, so we trust the waveform for the edges, and skip the cut if
+                    # the filler runs into a neighbouring word with no silence between them.
+                    blob = _best_blob(db, floor, w["start"], w["end"])
+                    if blob is None:
+                        break
+                    ov = lambda x0, x1: max(0.0, min(blob[1], x1) - max(blob[0], x0))
+                    own = ov(w["start"], w["end"])
+                    neigh = max([ov(words[j]["start"], words[j]["end"]) for j in (i - 1, i + 1) if 0 <= j < len(words)] or [0.0])
+                    if neigh > own:   # that sound is mostly a real neighbouring word: don't touch it
+                        break
+                    a, b = blob[0] - 0.02, blob[1] + 0.03
+                    if b <= a:
+                        break
+                    if a - s["start"] <= 0.1:          # filler opens the segment: start after it
+                        s["start"] = max(s["start"], b)
+                    elif s["end"] - b <= 0.1:          # filler closes the segment: end before it
+                        s["end"] = min(s["end"], a)
+                    else:
                         segs[n:n + 1] = [dict(s, end=a), dict(s, start=b)]
                     break
     removed = {i for u in units if u["id"] in keep for i in u["filler_idx"]} if drop_fillers else set()

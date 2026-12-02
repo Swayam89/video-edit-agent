@@ -131,13 +131,18 @@ def isolate_fillers(words, units, rms, quiet_frac=0.4):
         a, b = max(0, int(t0 / HOP)), max(0, int(t1 / HOP))
         seg = db[a:b]
         return float((seg > floor + 10).mean()) if len(seg) else 0.0
+    import re
+    HARD = {"um", "umm", "uh", "uhm", "erm", "er", "hmm", "mm", "ah", "aaa", "ehh", "am", "aam"}
     total = kept = 0
     for u in units:
         keep = []
         for i in u["filler_idx"]:
             w = words[i]
             total += 1
-            if voiced(w["start"] - 0.22, w["start"] - 0.03) < quiet_frac and voiced(w["end"] + 0.03, w["end"] + 0.22) < quiet_frac:
+            pure = re.sub(r"[^a-z]", "", w["w"].lower()) in HARD or not re.search(r"[a-z]", w["w"].lower())
+            # pure fillers (um/uh) are always cut, at the quietest point beside them; words that are also
+            # real words ("like", "matlab", "toh") only when they stand alone between silences
+            if pure or (voiced(w["start"] - 0.22, w["start"] - 0.03) < quiet_frac and voiced(w["end"] + 0.03, w["end"] + 0.22) < quiet_frac):
                 keep.append(i)
         kept += len(keep)
         u["filler_idx"] = keep

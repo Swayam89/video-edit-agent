@@ -213,8 +213,14 @@ def heuristic_reels(units, words, max_len=50.0):
             label = {"story": "Story from class", "fact": "Interesting fact", "quote": "Quote of the lecture"}[kind]
             reels.append(dict(units=ids, type=kind, title=f"{label}: {snippet}...",
                               reason=f"Unit {u['id']} contains a {kind} cue; {len(ids)} sentence(s), ~{dur:.0f}s."))
-    out = [r for r in reels if not any(o is not r and o["type"] == r["type"] and set(r["units"]) < set(o["units"])
-                                       for o in reels)]
+    # no two shorts may show the same sentences: keep the first (story > fact > quote by order found),
+    # drop any later one that shares more than half of its sentences with one already kept
+    out = []
+    for r in reels:
+        s = set(r["units"])
+        if any(len(s & set(o["units"])) > 0.5 * min(len(s), len(o["units"])) for o in out):
+            continue
+        out.append(r)
     return out[:6]
 
 
