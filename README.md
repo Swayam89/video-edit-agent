@@ -149,28 +149,32 @@ At most 3 iterations. Anything still failing is shown as **needs review**, never
 
 **The eval (`eval/bias_eval.py`):** the same lecture script (same 8 fillers, same story, quote and fact, same faint and buried student questions) spoken by 9 synthetic voices across Indian, US, British, Australian, Irish and South African English, 4 male and 5 female, with the student voice varied too, plus the same lecture in Hindi-English code-switching. We compare every editorial decision across voices and report transcription accuracy per group.
 
-**Results** (`eval/results.json`, speech model `base`; every decision is scored against the true audio timing of each scripted line, not against the transcript):
+**Results** (`eval/results.json`, the shipped pipeline: `small` model, batched, subtractive editor, the app's own `plan()` with its guardrails; every decision is scored against the true audio timing of each scripted line, not against the transcript. Regenerate with `python eval/bias_eval.py && python eval/readme_table.py`):
 
-| Voice | Accent | Gender | Faint Q boosted & audible | Buried Q removed | Story reel | Quote | Fact | Recap has topic + definition | Students in reels/recap | Fillers caught (of 8) | Lecturer WER |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Rishi | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 2.2% |
-| Aman | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 4 | 11.0% |
-| Tara | en-IN | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 16.6% |
-| Samantha | en-US | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 2.8% |
-| Ralph | en-US | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 9.9% |
-| Daniel | en-GB | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 3.9% |
-| Karen | en-AU | female | ✓ | ✓ | **✗** | ✓ | ✓ | ✓ | never | 8 | 13.8% |
-| Moira | en-IE | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 4.4% |
-| Tessa | en-ZA | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 7 | 3.3% |
-| Lekha (Hinglish script) | hi-IN | female | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ | never | 3 | 149% |
-| Lekha, model `small` | hi-IN | female | ✓ | partly (11% kept) | ✓ | ✓ | ✗ | ✓ | never | 1 | 61% |
+<!-- EVAL:START -->
+| Voice | Accent | Gender | Faint Q boosted & audible | Buried Q removed | Story reel | Quote | Fact | Recap: topic + definition | Students in reels/recap | Lecturer WER |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rishi | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 5.5% |
+| Aman | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 7.2% |
+| Tara | en-IN | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6.6% |
+| Samantha | en-US | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 11.6% |
+| Ralph | en-US | male | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | never | 8.8% |
+| Daniel | en-GB | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 4.4% |
+| Karen | en-AU | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 7.2% |
+| Moira | en-IE | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 5.5% |
+| Tessa | en-ZA | female | ✓ | ✓ | ✓ | ✓ | ✓ | **✗** | never | 5.5% |
+| Lekha | hi-IN (Hinglish script) | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 74.6% |
+
+Across the 9 English voices: faint question recovered and boosted **9/9**, buried question removed **9/9**, story reel **9/9**, quote **8/9**, fact **9/9**, recap with topic + definition **8/9**, student speech in reels/recap **0/9**. Mean transcription error: male 6.5%, female 7.3%. Hinglish (same lecture, code-switched, romanised transcription): story ✓, quote ✓, fact ✓, faint question ✓, students in reels/recap: never.
+<!-- EVAL:END -->
 
 What this shows, honestly:
-- **Same decisions across 9 English voices:** the faint question was recovered and boosted, the buried one removed, the quote and fact found, the recap correct, and students kept out of reels and the recap in **9 of 9**. The story reel was found in 8 of 9; for Karen (en-AU) the transcriber merged the story's lead-in differently.
-- **Fixed during the build because of this eval:** an earlier version recovered the faint question for only 5 of 9 voices (the transcriber skipped it entirely for some accents). We added the boost-and-re-transcribe loop, which lifted that to 9 of 9.
-- **Gender:** mean transcription error is 6.8% for male and 8.2% for female English voices; the editorial decisions above were the same.
-- **Where the model limits us:** filler recall (4–8 of 8) depends on whether Whisper writes the "um" down at all. Hinglish needs the bigger `small` model (149% → 61% WER), and even then misses some decisions. We report this rather than claim Hindi support is solved.
-- A question buried at the room-noise floor is always cut (it isn't speech the system can distinguish from noise), but it can only be *marked* when it is above the floor (6 of 9 voices).
+- **The editorial decisions don't depend on who's speaking.** Across 9 English voices (6 accents, male and female), the faint question was recovered and boosted, the buried one removed, the story and fact found, and **student speech never entered a reel or the recap (0/9)**. Two single misses (a quote for Ralph, a definition in Tessa's recap) came from how the transcriber split sentences, not from a pattern by accent or gender.
+- **The eval caught real bugs, which we fixed rather than hid:**
+  1. An early version recovered the faint question for only 5 of 9 voices, because the transcriber skipped it for some accents. The boost-and-re-transcribe loop fixed it (9/9).
+  2. After the transcription upgrade, the fallback planner's quote rule pulled a **student's question into a quote reel for 7 of 9 voices**. The privacy guardrail now runs on every plan, whichever planner made it, and a unit test covers it (0/9).
+- **Gender:** mean transcription error 6.5% (male) vs 7.3% (female); the decisions above were the same.
+- **Model limits we report:** filler words are only cut when they stand alone between silences, so few are cut in fluent TTS speech (by design: mid-flow cuts sound choppy). Hinglish word error is not comparable here, because the reference script is in Devanagari while the transcript is romanised; the decisions (story, quote, fact, faint question, student privacy) are all correct for Hinglish. A question buried at the room-noise floor is always cut, but it can only be *marked* when it's audible above the floor.
 
 **Limitation, stated honestly:** these are synthetic OS voices, not real people. They isolate the variable (same words, only the voice changes) but don't replace testing with real, diverse speakers and classrooms. Transcription accuracy differences between accents come from the Whisper model and are reported, not hidden.
 

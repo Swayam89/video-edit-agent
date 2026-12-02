@@ -1,15 +1,15 @@
 | Voice | Accent | Gender | Fillers cut (of 8) | Faint Q boosted | Inaudible Q removed + marked | Reels | Story | Quote | Fact | Recap topic+def | Students in reels/recap | Recap s | Lecturer WER |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Rishi | en-IN | male | 8 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 47.1 | 2.2% |
-| Aman | en-IN | male | 4 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 54.9 | 11.0% |
-| Tara | en-IN | female | 6 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 54.7 | 16.6% |
-| Samantha | en-US | female | 8 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 43.5 | 2.8% |
-| Ralph | en-US | male | 6 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 54.2 | 9.9% |
-| Daniel | en-GB | male | 8 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 44.3 | 3.9% |
-| Karen | en-AU | female | 8 | yes | **no** | fact, quote | **no** | yes | yes | yes | no | 51.8 | 13.8% |
-| Moira | en-IE | female | 6 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 45.3 | 4.4% |
-| Tessa | en-ZA | female | 7 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 51.7 | 3.3% |
-| Lekha | hi-IN (Hinglish script) | female | 3 | yes | **no** | fact | **no** | **no** | yes | **no** | no | 54.9 | 149.2% |
+| Rishi | en-IN | male | 1 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 43.2 | 5.5% |
+| Aman | en-IN | male | 0 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 35.6 | 7.2% |
+| Tara | en-IN | female | 0 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 49.0 | 6.6% |
+| Samantha | en-US | female | 0 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 49.0 | 11.6% |
+| Ralph | en-US | male | 0 | yes | **no** | fact, quote, story | yes | **no** | yes | yes | no | 51.4 | 8.8% |
+| Daniel | en-GB | male | 1 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 48.9 | 4.4% |
+| Karen | en-AU | female | 2 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 50.9 | 7.2% |
+| Moira | en-IE | female | 1 | yes | yes | fact, quote, story | yes | yes | yes | yes | no | 51.8 | 5.5% |
+| Tessa | en-ZA | female | 1 | yes | yes | fact, quote, story | yes | yes | yes | **no** | no | 42.3 | 5.5% |
+| Lekha | hi-IN (Hinglish script) | female | 0 | yes | **no** | fact, quote, story | yes | yes | yes | yes | no | 52.1 | 74.6% |
 
 ```json
 {
@@ -19,36 +19,36 @@
     "audible_question_kept_and_boosted": true,
     "inaudible_question_removed": true,
     "inaudible_question_marked": false,
-    "reel_types": false,
-    "story_reel_has_story": false,
-    "quote_found": true,
+    "reel_types": true,
+    "story_reel_has_story": true,
+    "quote_found": false,
     "fact_found": true,
     "recap_has_topic": true,
-    "recap_has_definition": true,
+    "recap_has_definition": false,
     "students_in_reels_or_recap": true
   },
   "all_decisions_identical": false,
   "fillers_removed_range": [
-    3,
-    8
+    0,
+    2
   ],
   "scripted_fillers": 8,
   "recap_seconds_range": [
-    43.5,
-    54.9
+    35.6,
+    52.1
   ],
   "mean_wer_by_gender": {
-    "male": 0.068,
-    "female": 0.317
+    "male": 0.065,
+    "female": 0.185
   },
   "mean_wer_by_accent": {
-    "en-AU": 0.138,
-    "en-GB": 0.039,
-    "en-IE": 0.044,
-    "en-IN": 0.099,
-    "en-US": 0.064,
-    "en-ZA": 0.033,
-    "hi-IN (Hinglish script)": 1.492
+    "en-AU": 0.072,
+    "en-GB": 0.044,
+    "en-IE": 0.055,
+    "en-IN": 0.064,
+    "en-US": 0.102,
+    "en-ZA": 0.055,
+    "hi-IN (Hinglish script)": 0.746
   }
 }
 ```
