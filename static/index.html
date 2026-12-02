@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClassCut · lecture editing agent</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1b1f2a;--mute:#5d6472;--line:#e3e1da;--brand:#1f3a6e;--ok:#1f7a4d;--bad:#b3261e;--warn:#a86400;--q:#8a5a00;--chip:#eef1f7}
+@media (prefers-color-scheme:dark){:root{--bg:#12141a;--card:#1b1e26;--ink:#e8eaf0;--mute:#9aa1b0;--line:#2c303b;--brand:#8fb0ff;--ok:#5fd39a;--bad:#ff8a80;--warn:#f2b45c;--q:#f2c46b;--chip:#252a36}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:28px 16px 8px;max-width:1100px;margin:auto}h1{margin:0;font-size:26px}h1 span{color:var(--brand)}
+.sub{color:var(--mute);margin:4px 0 0}main{max-width:1100px;margin:auto;padding:8px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+h2{font-size:17px;margin:0 0 10px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+button{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:10px 16px;font-weight:600;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#0f1420}}
+button.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand)}button:disabled{opacity:.45;cursor:not-allowed}
+label.chk{display:flex;gap:8px;align-items:flex-start;color:var(--ink)}input[type=text]{padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#log{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:260px;overflow:auto;white-space:pre-wrap}
+.l-error,.l-guardrail{color:var(--bad)}.l-fix{color:var(--warn)}.l-approval,.l-done{color:var(--ok);font-weight:600}.l-memory{color:var(--brand)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:12.5px}tr.drop td.tx{text-decoration:line-through;color:var(--mute)}tr:hover{background:var(--chip);cursor:pointer}
+.fill{background:#f6c8c8;border-radius:4px;padding:0 2px;text-decoration:line-through}@media (prefers-color-scheme:dark){.fill{background:#5a2a2a}}
+.low{border-bottom:2px dotted var(--warn)}.pill{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--mute);white-space:nowrap}
+.pill.student{color:var(--q)}.reason{color:var(--mute);font-size:12.5px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}video{width:100%;border-radius:10px;background:#000;max-height:420px}
+.out{border:1px solid var(--line);border-radius:12px;padding:12px}.ck{font-size:12.5px;margin:2px 0}.ck.ok{color:var(--ok)}.ck.no{color:var(--bad)}
+.muted{color:var(--mute)}.tag{font-weight:700}.hide{display:none}.tog{padding:4px 10px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Class<span>Cut</span> · lecture editing agent</h1>
+  <p class="sub">Drop in a class recording. The agent removes filler words and dead air, boosts or removes inaudible student questions,
+  clips the professor's stories, facts and quotes into reels, and makes a 60-second recap. A human approves before anything is exported. Nothing is ever posted.</p>
+</header>
+<main>
+  <section class="card" id="s-upload">
+    <h2>1 · Recording</h2>
+    <div class="row">
+      <input type="file" id="file" accept="video/*,audio/*">
+      <span class="muted">or</span>
+      <button class="ghost" id="useSample">Use the sample lecture (synthetic voices)</button>
+    </div>
+    <p></p>
+    <label class="chk"><input type="checkbox" id="consent"> <span>This recording is covered by my institution's recording consent (e.g. Masters Union records every session) and I am allowed to edit it.</span></label>
+    <p></p>
+    <button id="start">Analyze recording</button> <span id="upmsg" class="muted"></span>
+  </section>
+
+  <section class="card hide" id="s-log">
+    <h2>Agent log <span class="pill" id="status">-</span></h2>
+    <div id="log"></div>
+  </section>
+
+  <section class="card hide" id="s-plan">
+    <h2>2 · Review the plan <span class="pill" id="planner"></span></h2>
+    <div class="grid">
+      <div><video id="src" controls preload="metadata"></video><p class="muted" style="font-size:13px">Click any sentence to hear it in the original. Struck-through red words are fillers that will be cut; dotted words are ones the transcriber was unsure about (check them).</p></div>
+      <div>
+        <h2 style="margin-top:0">Reels found</h2><div id="reels"></div>
+        <h2>Lecture in 60 seconds</h2><div id="recap"></div>
+      </div>
+    </div>
+    <h2>Clean lecture: every sentence, with the agent's reason</h2>
+    <div style="overflow:auto"><table><thead><tr><th>Time</th><th>Speaker</th><th>Sentence</th><th>Decision</th></tr></thead><tbody id="units"></tbody></table></div>
+  </section>
+
+  <section class="card hide" id="s-approve">
+    <h2>3 · Approve</h2>
+    <div id="jobs"></div>
+    <p></p>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="music"> Add a quiet generated music bed (royalty-free, ducked under speech)</label>
+      <label class="chk"><input type="radio" name="frame" value="fit" checked> 9:16 shows whole slide</label>
+      <label class="chk"><input type="radio" name="frame" value="crop"> 9:16 crops to centre</label>
+    </div>
+    <p></p>
+    <div class="row"><input type="text" id="approver" placeholder="Your name (recorded with the approval)"><button id="approve">Approve and render</button></div>
+  </section>
+
+  <section class="card hide" id="s-out">
+    <h2>4 · Outputs (rendered, checked, fixed by the agent)</h2>
+    <div class="grid" id="outs"></div>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s);let RID=null,SINCE=0,DATA=null,timer=null,planShown=false;
+const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function start(sample){
+  if(!$("#consent").checked){$("#upmsg").textContent="Please confirm the consent statement first.";return}
+  const fd=new FormData();fd.append("consent","true");
+  if(sample)fd.append("use_sample","true");else{const f=$("#file").files[0];if(!f){$("#upmsg").textContent="Choose a file or use the sample.";return}fd.append("file",f)}
+  $("#start").disabled=$("#useSample").disabled=true;$("#upmsg").textContent="Uploading...";
+  const r=await fetch("/api/runs",{method:"POST",body:fd});const j=await r.json();
+  if(!r.ok){$("#upmsg").textContent=j.detail||"Upload failed";$("#start").disabled=$("#useSample").disabled=false;return}
+  RID=j.id;$("#upmsg").textContent="Run "+RID;$("#s-log").classList.remove("hide");poll();
+}
+$("#start").onclick=()=>start(false);$("#useSample").onclick=()=>start(true);
+async function poll(){
+  clearTimeout(timer);const r=await fetch(`/api/runs/${RID}?since=${SINCE}`);const d=await r.json();DATA=d;
+  for(const l of d.logs){const div=document.createElement("div");div.className="l-"+l.step;div.textContent=`${new Date(l.t*1000).toLocaleTimeString()}  ${l.step.padEnd(10)} ${l.msg}`;$("#log").appendChild(div);SINCE++}
+  if(d.logs.length)$("#log").scrollTop=1e9;
+  const st=d.meta.status;$("#status").textContent=st;
+  if(st==="awaiting_approval"&&!planShown){showPlan(d);planShown=true}
+  if(d.results)showOutputs(d);
+  if(!["done","error"].includes(st))timer=setTimeout(poll,1200);
+}
+function wordHtml(d,u){const fill=new Set(u.filler_idx);return u.word_idx.map(i=>{const w=d.words[i];let c=fill.has(i)?"fill":(w.p<0.5?"low":"");return `<span class="${c}" title="conf ${w.p}">${esc(w.w)}</span>`}).join(" ")}
+function showPlan(d){
+  $("#s-plan").classList.remove("hide");$("#s-approve").classList.remove("hide");
+  $("#src").src=`/api/runs/${RID}/source`;$("#planner").textContent="planner: "+d.plan.planner;
+  const dec={};d.plan.clean.forEach(x=>dec[x.unit]=x);
+  $("#units").innerHTML=d.units.map(u=>{const x=dec[u.id];const sp=u.speech==="main"?"lecturer":(u.speech==="faint_recoverable"?"student (faint, boosted)":"student (inaudible)");
+    return `<tr class="${x.keep?"":"drop"}" data-t="${u.start}"><td>${fmt(u.start)}</td><td><span class="pill ${u.speech==="main"?"":"student"}">${sp}</span></td>
+    <td class="tx">${wordHtml(d,u)}<div class="reason">${esc(x.reason)}</div></td>
+    <td><span class="tag" style="color:var(${x.keep?"--ok":"--bad"})">${x.keep?"KEEP":"DROP"}</span><br>${u.speech==="faint_inaudible"?"":`<button class="ghost tog" data-u="${u.id}" data-k="${!x.keep}">${x.keep?"drop":"keep"}</button>`}</td></tr>`}).join("");
+  document.querySelectorAll("#units tr").forEach(tr=>tr.onclick=e=>{if(e.target.tagName==="BUTTON")return;const v=$("#src");v.currentTime=+tr.dataset.t;v.play()});
+  document.querySelectorAll(".tog").forEach(b=>b.onclick=async()=>{await fetch(`/api/runs/${RID}/override`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({unit:+b.dataset.u,keep:b.dataset.k==="true"})});const r=await fetch(`/api/runs/${RID}`);const dd=await r.json();showPlan(dd)});
+  const txt=ids=>ids.map(i=>esc(d.units[i].text)).join(" ");
+  $("#reels").innerHTML=d.plan.reels.length?d.plan.reels.map(r=>`<div style="margin-bottom:10px"><span class="pill">${r.type}</span> <b>${esc(r.title)}</b><div class="reason">${esc(r.reason)}</div><div style="font-size:13px">“${txt(r.units)}”</div></div>`).join(""):"<p class='muted'>No stories, facts or quotes detected. The agent won't invent any.</p>";
+  $("#recap").innerHTML=`<p class="reason">${d.plan.recap.units.length} sentences, ~${d.plan.recap.est_seconds}s, original order. Students are never included in reels or the recap.</p>`+d.plan.recap.units.map(c=>`<div style="font-size:13px;margin:4px 0">• ${esc(d.units[c.unit].text)} <span class="reason">(${esc(c.reason)})</span></div>`).join("");
+  $("#jobs").innerHTML=d.jobs.map(j=>`<label class="chk"><input type="checkbox" class="job" value="${j.name}" checked> ${esc(j.label)}</label>`).join("");
+}
+$("#approve").onclick=async()=>{
+  const jobs=[...document.querySelectorAll(".job:checked")].map(x=>x.value);
+  const body={jobs,approver:$("#approver").value,music:$("#music").checked,frame:document.querySelector("input[name=frame]:checked").value};
+  const r=await fetch(`/api/runs/${RID}/approve`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok){alert(j.detail);return}$("#approve").disabled=true;document.querySelectorAll(".tog").forEach(b=>b.disabled=true);poll();
+};
+function showOutputs(d){
+  $("#s-out").classList.remove("hide");const ex=$("#outs").dataset.n;const n=Object.keys(d.results).length;if(ex==n)return;$("#outs").dataset.n=n;
+  $("#outs").innerHTML=Object.entries(d.results).map(([name,r])=>`<div class="out"><b>${esc(r.label)}</b> <span class="pill" style="color:var(${r.status==="passed"?"--ok":"--warn"})">${r.status==="passed"?"all checks passed":"needs review: "+r.failed.join(", ")}</span> <span class="pill">${r.iterations} iteration(s)</span>
+   <video controls preload="metadata" src="/api/runs/${RID}/out/${name}.mp4"></video><p><a href="/api/runs/${RID}/out/${name}.mp4?download=1">Download ${name}.mp4</a></p>${(r.fixes||[]).map(f=>`<div class="ck" style="color:var(--warn)">fixed ${esc(f)}</div>`).join("")}${(r.checks||[]).map(c=>`<div class="ck ${c.ok?"ok":"no"}">${c.ok?"✓":"✗"} ${esc(c.name)}: ${esc(c.detail)}</div>`).join("")}</div>`).join("");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "classcut", "runtimeExecutable": "/bin/sh", "runtimeArgs": ["-c", "HF_HUB_OFFLINE=1 .venv/bin/uvicorn app:app --port 7860"], "port": 7860}
+  ]
+}
