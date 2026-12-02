@@ -4,14 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClassCut Studio</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta name="theme-color" content="#0a0b12">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#07080c;--p1:#0e1017;--p2:#141722;--p3:#1b1f2d;--line:#23283a;--line2:#2e3550;
-  --ink:#e9ecf5;--mute:#8790a8;--dim:#5b6380;
-  --vio:#8b5cf6;--vio2:#a78bfa;--cy:#22d3ee;--grn:#34d399;--red:#fb7185;--amb:#fbbf24;--pink:#f472b6;
-  --grad:linear-gradient(135deg,#8b5cf6 0%,#22d3ee 100%);
+  /* "night studio": ink-navy surfaces, one indigo->aqua accent, warm signal colours */
+  --bg:#08090f;--p1:#0d0f17;--p2:#131624;--p3:#1a1e2f;--line:#1f2436;--line2:#2b3250;
+  --ink:#eef0f7;--mute:#8b93ad;--dim:#5a6282;
+  --vio:#7c6cff;--vio2:#a99dff;--cy:#2ee6d6;--grn:#3ddc97;--red:#ff6b81;--amb:#ffc35c;--pink:#ff7ac6;
+  --grad:linear-gradient(135deg,#7c6cff 0%,#4fb3ff 50%,#2ee6d6 100%);
+  --glow:0 0 0 1px #7c6cff33,0 12px 40px -12px #7c6cff66;
   --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
 }
 *{box-sizing:border-box}html,body{height:100%}
@@ -21,7 +26,13 @@ input,select{font:inherit;color:inherit}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#262c40;border-radius:8px}::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- header ---------- */
-header{height:58px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0c0e15,#090a10)}
+header{height:58px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0f1120,#0a0b12);box-shadow:0 1px 0 #ffffff08 inset}
+.pane{background:linear-gradient(180deg,#0e1019,#0b0d15)!important}
+.sec h3{color:#9aa3c2!important}
+.stat,.ch,.oc,.box,.drop,.monitor,.track{box-shadow:inset 0 1px 0 #ffffff06}
+.btn.primary{box-shadow:var(--glow)!important}
+.tab.on{background:linear-gradient(180deg,#7c6cff26,#7c6cff10)!important}
+input:focus-visible,button:focus-visible{outline:2px solid var(--vio2);outline-offset:2px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;font-size:16px;white-space:nowrap}
 .logo{width:30px;height:30px;border-radius:9px;background:var(--grad);display:grid;place-items:center;box-shadow:0 0 22px #8b5cf655}
 .logo svg{width:17px;height:17px}
@@ -110,6 +121,23 @@ input[type=range]{width:100%;accent-color:var(--vio)}
 .bars{display:flex;gap:3px;height:26px;align-items:flex-end}.bars i{width:4px;background:var(--grad);border-radius:2px;animation:eq 1s ease-in-out infinite}
 .bars i:nth-child(2){animation-delay:.1s}.bars i:nth-child(3){animation-delay:.2s}.bars i:nth-child(4){animation-delay:.3s}.bars i:nth-child(5){animation-delay:.4s}.bars i:nth-child(6){animation-delay:.5s}.bars i:nth-child(7){animation-delay:.6s}
 @keyframes eq{0%,100%{height:5px}50%{height:26px}}
+.shorts{position:absolute;inset:0;display:none;overflow:auto;padding:18px;background:radial-gradient(900px 400px at 50% 0%,#1c1840,#07080e);z-index:3}
+.shorts.show{display:block;animation:fade .3s}
+.shorts h4{margin:0 0 4px;font-size:15px}.shorts .sub2{color:var(--mute);font-size:12px;margin-bottom:14px}
+.swall{display:flex;gap:18px;flex-wrap:wrap}
+.scard{width:180px;animation:pop .35s}
+.phone{position:relative;width:180px;aspect-ratio:9/16;border-radius:26px;overflow:hidden;background:#000;border:3px solid #2b3250;box-shadow:0 24px 60px -20px #000,0 0 0 1px #ffffff10 inset;cursor:pointer}
+.phone video{width:100%;height:100%;object-fit:cover;display:block}
+.phone .notch{position:absolute;top:7px;left:50%;transform:translateX(-50%);width:58px;height:14px;border-radius:9px;background:#000;z-index:2}
+.phone .ptitle{position:absolute;top:28px;left:10px;right:10px;padding:6px 8px;border-radius:9px;background:#1a2550e0;font-size:11px;font-weight:700;line-height:1.3;z-index:2}
+.phone .pstate{position:absolute;bottom:10px;left:10px;font:600 9.5px var(--mono);padding:3px 7px;border-radius:6px;background:#000a;z-index:2}
+.phone .pstate.ok{color:var(--grn)}.phone .pstate.live{color:var(--cy)}
+.phone .snd{position:absolute;bottom:10px;right:10px;font-size:11px;padding:3px 7px;border-radius:6px;background:#000a;z-index:2}
+.smeta{margin-top:9px;font-size:12px}.smeta b{display:block;font-size:12.5px;margin-bottom:2px}
+.smeta .t{color:var(--mute);font-size:11.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.kind{display:inline-block;font:700 9.5px var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:2px 6px;border-radius:5px;margin-right:5px}
+.kind.story{background:#ff7ac622;color:var(--pink)}.kind.fact{background:#2ee6d622;color:var(--cy)}.kind.quote{background:#a99dff22;color:var(--vio2)}.kind.recap{background:#3ddc9722;color:var(--grn)}
+.tab.shorts-tab{border-color:#ff7ac666;color:#ffd1ea}
 .transport{display:flex;align-items:center;gap:8px;margin-top:8px;flex:none}
 .tbtn{width:34px;height:34px;border-radius:10px;background:var(--p2);border:1px solid var(--line2);display:grid;place-items:center;color:#dfe3ee;transition:.15s}
 .tbtn:hover{border-color:var(--vio);background:#8b5cf61a}.tbtn svg{width:15px;height:15px}
@@ -201,7 +229,7 @@ input[type=range]{width:100%;accent-color:var(--vio)}
 </head>
 <body>
 <header>
-  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#0a0b10" stroke-width="2.6" stroke-linecap="round"><path d="M6 4l12 8-12 8z" fill="#0a0b10"/></svg></div>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 64 64" width="20" height="20"><rect x="14" y="18" width="36" height="28" rx="6" fill="none" stroke="#0b0c14" stroke-width="5"/><path d="M28 25v14l11-7z" fill="#0b0c14"/><path d="M10 50l44-36" stroke="#0b0c14" stroke-width="5" stroke-linecap="round"/></svg></div>
     <div>ClassCut Studio<small>lecture editing agent</small></div></div>
   <div class="pipe" id="pipe"></div>
   <div class="hdr-r">
@@ -225,7 +253,6 @@ input[type=range]{width:100%;accent-color:var(--vio)}
       <div style="margin-top:12px"><label style="display:block;margin-bottom:7px;color:#cfd4e2;font-size:12.5px">Lecture language</label>
         <div class="seg" id="optLang"><button data-v="auto" class="on">Auto</button><button data-v="en">English</button><button data-v="hi-en">Hindi + English</button></div>
         <div class="hint" style="margin-top:5px">Hindi + English follows code-switching per sentence (bigger speech model, slower).</div></div>
-      <label class="consent"><input type="checkbox" id="consent"><span>This recording is covered by my institution's recording consent (e.g. Masters Union records every session) and I'm allowed to edit it.</span></label>
       <button class="btn primary" id="start">Start the agent</button>
       <div class="hint" id="upmsg" style="margin-top:8px;text-align:center"></div>
     </div>
@@ -247,7 +274,7 @@ input[type=range]{width:100%;accent-color:var(--vio)}
     </div>
     <div class="sec" style="border-bottom:0">
       <h3>Guardrails</h3>
-      <ul class="guard"><li>Consent recorded with the run</li><li>Nothing renders until a named human approves</li><li>Never posts anywhere: download only</li><li>Students never appear in reels or recap</li><li>Captions only from real speech, never invented</li><li>Decisions never use accent-biased ASR confidence</li></ul>
+      <ul class="guard"><li>Institutional-access basis recorded with every run</li><li>Nothing renders until a human approves</li><li>Never posts anywhere: download only</li><li>Students never appear in reels or recap</li><li>Captions only from real speech, never invented</li><li>Decisions never use accent-biased ASR confidence</li></ul>
     </div>
   </aside>
 
@@ -266,6 +293,7 @@ input[type=range]{width:100%;accent-color:var(--vio)}
           <div class="ticker" id="ovTick"></div>
         </div>
         <div class="donebadge" id="doneBadge">✓ All outputs passed their checks</div>
+        <div class="shorts" id="shorts"></div>
       </div>
       <div class="transport">
         <button class="tbtn" id="tPlay" title="Play / pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor" id="tPlayIc"><path d="M8 5v14l11-7z"/></svg></button>
@@ -316,9 +344,8 @@ input[type=range]{width:100%;accent-color:var(--vio)}
       <div id="results" style="margin-top:14px"></div>
     </div>
     <div class="approve" id="approveBox">
-      <input type="text" id="approver" placeholder="Your name (recorded with the approval)">
       <button class="btn primary" id="approve" disabled>Approve &amp; render</button>
-      <div class="note" id="apnote">The agent can't render or export until a human approves this plan.</div>
+      <div class="note" id="apnote">Review the plan, then approve. The agent can't render or export anything before you do, and it never posts.</div>
     </div>
   </aside>
 </main>
@@ -348,7 +375,6 @@ $("#useSample").onclick=()=>start(true);$("#start").onclick=()=>start(false);
 fetch("/api/health").then(r=>r.json()).then(h=>{$("#engine").innerHTML=`planner <b>${h.planner==="llm"?"Claude":"heuristic"}</b>`});
 
 function start(sample){
-  if(!$("#consent").checked){toast("Confirm the recording-consent statement first");$("#consent").parentElement.animate([{transform:"translateX(-4px)"},{transform:"translateX(4px)"},{transform:"none"}],{duration:250});return}
   if(!sample&&!FILE){toast("Drop a recording or use the sample lecture");return}
   const fd=new FormData();fd.append("consent","true");fd.append("lang",$("#optLang .on").dataset.v);if(sample)fd.append("use_sample","true");else fd.append("file",FILE);
   $("#start").disabled=$("#useSample").disabled=true;$("#upmsg").textContent=sample?"Loading sample…":"Uploading…";
@@ -428,7 +454,8 @@ function renderPartial(){const p=D.partial;const tx=$("#tx");
   $("#tx .caret")?.remove();tx.appendChild(frag);const c=document.createElement("span");c.className="caret";tx.appendChild(c);tx.scrollTop=tx.scrollHeight;shownWords=p.count}
 
 /* ---------- full plan rendering ---------- */
-function renderAll(){renderSession();renderTranscript();renderTimeline();renderChanges();renderOutputs();$("#approve").disabled=false}
+function renderAll(){renderSession();renderTranscript();renderTimeline();renderChanges();renderOutputs();renderShorts();$("#approve").disabled=false}
+let SHORTS_N=-1;
 function renderSession(){const m=D.meta,pr=m.probe||{},t=D.words||[];
   $("#session").innerHTML=`<dt>Source</dt><dd title="${esc(m.original_name)}">${esc(m.original_name)}</dd><dt>Duration</dt><dd>${fmt(pr.duration)} · ${pr.width}×${pr.height}</dd><dt>Language</dt><dd>${esc(D.plan?"auto, per segment":"-")}</dd><dt>Words</dt><dd>${t.length}</dd><dt>Planner</dt><dd>${esc(D.plan?D.plan.planner:"-")}</dd>`;
   $("#txInfo").textContent=`${t.length} words · click a word to jump`}
@@ -503,22 +530,23 @@ function renderStats(items){const c=k=>items.filter(i=>i.k===k).length;const src
 function renderOutputs(){const jobs=D.jobs||[];const fmtOf=j=>j.platform==="youtube_16x9"?"16:9":"9:16";
   $("#outs").innerHTML=jobs.map(j=>`<label><input type="checkbox" class="job" value="${j.name}" checked ${D.meta.status!=="awaiting_approval"?"disabled":""}>${esc(j.kind==="clean"?"Clean full lecture":j.kind==="recap"?"Lecture in 60 seconds":j.title.split(":")[0])}<span class="fmt">${fmtOf(j)}</span></label>`).join("")}
 
-function lockApproved(){const a=D.meta.approval;if(!a)return;$("#approve").disabled=true;$("#approve").textContent=`Approved by ${a.by}`;
+function lockApproved(){const a=D.meta.approval;if(!a)return;$("#approve").disabled=true;$("#approve").textContent="✓ Approved";
   $("#apnote").textContent="Nothing is posted; outputs are download-only.";$$(".job,#optFill,#optPause,#optMusic").forEach(x=>x.disabled=true);$$("#feed .tog").forEach(b=>b.style.display="none")}
 /* resume a run from the URL (#run=ID) */
 (function(){const m=location.hash.match(/run=([\w-]+)/);if(!m)return;RID=m[1];$("#runid").textContent="run "+RID.slice(-6);$("#empty").style.display="none";
   $("#start").disabled=$("#useSample").disabled=true;$("#vid").src=`/api/runs/${RID}/source`;$("#con").innerHTML="";poll(true)})();
 /* approve */
-$("#approve").onclick=async()=>{const jobs=$$(".job:checked").map(x=>x.value);const name=$("#approver").value.trim();
-  if(!name){toast("Enter your name to approve");$("#approver").focus();return}
+$("#approve").onclick=async()=>{const jobs=$$(".job:checked").map(x=>x.value);const name="";
+  if(!jobs.length){toast("Select at least one output");return}
   const body={jobs,approver:name,music:$("#optMusic").checked,frame:$("#optFrame .on").dataset.v,max_pause:+$("#optPause").value,drop_fillers:$("#optFill").checked};
   const r=await fetch(`/api/runs/${RID}/approve`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
   if(!r.ok){toast(j.detail||"Could not approve");return}
-  $("#approve").disabled=true;$("#approve").textContent=`Approved by ${name}`;$("#apnote").textContent="Rendering. Nothing is posted; outputs are download-only.";
+  $("#approve").disabled=true;$("#approve").textContent="✓ Approved";$("#apnote").textContent="Rendering. Nothing is posted; outputs are download-only.";
   $$(".job,#optFill,#optPause,#optMusic").forEach(x=>x.disabled=true);$$("#feed .tog").forEach(b=>b.remove());lastStatus="queued_render";showOverlay("render");poll(false)};
 
 /* results + output tabs */
 function renderResults(){const res=D.results||{};const names=Object.keys(res);
+  if(names.length!==SHORTS_N&&D.plan){SHORTS_N=names.length;const keep=CUR==="shorts";renderShorts();if(keep)$("#shorts").classList.add("show")}
   const have=new Set($$("#tabs .tab").map(t=>t.dataset.src));
   names.forEach(n=>{if(have.has(n))return;const r=res[n];const b=document.createElement("button");b.className="tab";b.dataset.src=n;
     b.innerHTML=`${esc(n.replace(/_/g," "))} <span class="${r.status==="passed"?"ok":"bad"}">${r.status==="passed"?"✓":"!"}</span>`;b.onclick=()=>selectTab(n);$("#tabs").appendChild(b)});
@@ -528,7 +556,32 @@ function renderResults(){const res=D.results||{};const names=Object.keys(res);
     ${(r.fixes||[]).map(f=>`<div class="fx">fixed ${esc(f)}</div>`).join("")}
     <a href="/api/runs/${RID}/out/${n}.mp4?download=1">⬇ Download ${esc(n)}.mp4</a></div>`}).join(""):""}
 $("#tabs").querySelector('[data-src="source"]').onclick=()=>selectTab("source");
-function selectTab(n,quiet){CUR=n;$$("#tabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.src===n));$("#ov").classList.toggle("mini",n!=="source");const v=$("#vid");
+/* ---------- Shorts wall: every planned reel + the 60 s recap as a 9:16 phone preview ---------- */
+function shortsList(){if(!D.plan||!D.units)return[];const U=D.units,items=[];
+  (D.plan.reels||[]).forEach((r,k)=>items.push({job:`reel_${k+1}_${r.type}`,kind:r.type,title:r.title,reason:r.reason,
+    segs:[{a:U[r.units[0]].start,b:U[r.units.at(-1)].end}],text:r.units.map(i=>U[i].text).join(" ")}));
+  if(D.plan.recap&&D.plan.recap.units.length)items.push({job:"recap_60s",kind:"recap",title:"Lecture in 60 seconds",reason:"key teaching lines, whole and in original order",
+    segs:D.plan.recap.units.map(c=>({a:U[c.unit].start,b:U[c.unit].end})),text:D.plan.recap.units.map(c=>U[c.unit].text).join(" ")});
+  return items}
+function renderShorts(){const items=shortsList();const res=D.results||{};
+  if(!$("#tabs .shorts-tab")&&items.length){const b=document.createElement("button");b.className="tab shorts-tab";b.dataset.src="shorts";b.onclick=()=>selectTab("shorts");$("#tabs").insertBefore(b,$("#tabs").children[1]||null)}
+  const st=$("#tabs .shorts-tab");if(st)st.innerHTML=`📱 Shorts <span style="color:var(--pink)">${items.length}</span>`;
+  $("#shorts").innerHTML=`<h4>Shorts & reels from this lecture</h4><div class="sub2">${items.length} vertical clips the agent found. Before rendering, each plays its exact span from the lecture; after rendering, the finished 9:16 video with captions. Hover to preview, click for sound.</div>
+   <div class="swall">${items.map((it,i)=>{const done=res[it.job];const d=it.segs.reduce((s,x)=>s+(x.b-x.a),0);
+    return `<div class="scard"><div class="phone" data-i="${i}"><div class="notch"></div>${done?"":`<div class="ptitle">${esc(it.title)}</div>`}
+      <video muted playsinline preload="auto" ${done?`src="/api/runs/${RID}/out/${it.job}.mp4"`:`src="/api/runs/${RID}/source"`}></video>
+      <span class="pstate ${done?"ok":"live"}">${done?(done.status==="passed"?"✓ rendered 9:16":"⚠ needs review"):"● live preview"}</span><span class="snd">🔇</span></div>
+      <div class="smeta"><span class="kind ${it.kind}">${esc(it.kind)}</span>~${Math.round(d)}s<b>${esc(it.title)}</b><div class="t">${esc(it.reason)}</div></div></div>`}).join("")||'<div class="hint">No stories, facts or quotes found in this lecture. The agent won\'t invent any.</div>'}</div>`;
+  $$("#shorts .phone").forEach(ph=>{const it=items[+ph.dataset.i];const v=ph.querySelector("video");const done=!!(D.results||{})[it.job];let si=0;
+    const start=()=>{si=0;v.currentTime=done?0.8:it.segs[0].a+0.3};
+    v.addEventListener("loadedmetadata",start);
+    v.addEventListener("timeupdate",()=>{if(done)return;if(v.currentTime>=it.segs[si].b-0.05){si=(si+1)%it.segs.length;v.currentTime=it.segs[si].a}});
+    ph.onmouseenter=()=>v.play().catch(()=>{});ph.onmouseleave=()=>{if(v.muted)v.pause()};
+    ph.onclick=()=>{$$("#shorts video").forEach(o=>{if(o!==v){o.muted=true;o.pause();o.parentElement.querySelector(".snd").textContent="🔇"}});
+      v.muted=!v.muted;ph.querySelector(".snd").textContent=v.muted?"🔇":"🔊";v.play().catch(()=>{})}})}
+function selectTab(n,quiet){if(n==="shorts"){CUR="shorts";$$("#tabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.src==="shorts"));$("#vid").pause();prevOff();renderShorts();$("#shorts").classList.add("show");$("#ov").classList.add("mini");return}
+  $("#shorts").classList.toggle("show",false);$$("#shorts video").forEach(o=>o.pause());
+  CUR=n;$$("#tabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.src===n));$("#ov").classList.toggle("mini",n!=="source");const v=$("#vid");
   const was=v.muted,vol=v.volume;prevOff();
   v.src=n==="source"?`/api/runs/${RID}/source`:`/api/runs/${RID}/out/${n}.mp4`;v.muted=was;v.volume=vol;if(!quiet)v.play().catch(()=>{})}
 

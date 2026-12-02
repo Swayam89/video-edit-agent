@@ -16,9 +16,11 @@
 ## ClassCut Studio (what you see)
 
 A three-pane editing studio built around the agent, so you can watch it work:
-- **Left, Recording:** drop a lecture (up to 4 GB) or use the sample; consent attestation; real edit settings (remove fillers, the pause threshold, 9:16 framing, music) and the outputs to render.
+- **Left, Recording:** drop a lecture (up to 4 GB) or use the sample; lecture language (Auto / English / Hindi + English); real edit settings (remove fillers, the pause threshold, 9:16 framing, music) and the outputs to render.
 - **Centre, the agent at work:** a pipeline tracker (Ingest → Transcribe → Measure → Plan → Review → Render → Check → Export); the lecture monitor with live overlays; a **waveform timeline** with a scan line that follows the real transcription progress and lanes for kept/cut sentences, fillers, trimmed pauses, student speech and reels; a **live transcript** where words appear as Whisper hears them (karaoke-highlighted during playback, click to jump); and the **agent console**.
 - **Right, Changes:** time saved, fillers cut, pauses trimmed, questions boosted or removed, and reels found; a filterable feed of every change with its reason (click to hear it, flip any sentence); the approval gate; and after rendering, each output's check report and any fixes.
+- **📱 Shorts wall:** every reel the agent found (story / fact / quote) and the 60-second recap, side by side in 9:16 phone frames. Before approval each one plays its exact span live from the lecture; after rendering, the finished vertical video with title bar and captions. Hover to preview, click for sound.
+- **Playback controls:** play/pause, stop, ±5 s, mute and volume, with Space, Esc, M and the arrow keys; clicking a change previews just that clip and stops.
 - **While rendering:** a progress ring driven by ffmpeg's real progress, the current output, iteration and phase (rendering / checking by re-listening / fixing), and a live ticker of check results. Finished outputs appear as tabs right away.
 
 ## The problem
@@ -85,7 +87,7 @@ We ran a real 4.6-minute class recording through it (room-camera audio; the prof
 ## How the harness works (Agent = Model + Harness)
 
 ```
-upload ─► consent attestation ─► TRANSCRIBE (word timestamps)
+upload (institutional-access consent basis recorded) ─► TRANSCRIBE (word timestamps)
        ─► ACOUSTIC ANALYSIS (lecturer level, room noise, SNR of every sentence)
        ─► PLAN (Claude, or deterministic fallback) ─► GUARDRAIL VALIDATION
        ─► HUMAN REVIEW: every sentence with KEEP/DROP + reason, click to hear it, toggle any decision
@@ -111,7 +113,7 @@ The model never chooses timestamps, never writes caption text, and never reorder
 | `chunk_words`, `render_caption_pngs` | Caption phrases built **only from transcribed words**; student speech is labelled `Q:` |
 
 ### Memory: `harness/memory.py`
-Every run writes `meta.json` (source hash, consent attestation, approver and time), `transcript.json`, `units.json` (with acoustic measurements), `plan.json` (every decision and reason, and which planner made it), `edl_v1.json … edl_vN.json` (every version of the cut list, including fixes), `checks_<output>.json` (every check, every iteration) and `log.jsonl` (the live step log the UI streams). Any output can be re-rendered exactly from its EDL and the source hash.
+Every run writes `meta.json` (source hash, consent basis, approval time), `transcript.json`, `units.json` (with acoustic measurements), `plan.json` (every decision and reason, and which planner made it), `edl_v1.json … edl_vN.json` (every version of the cut list, including fixes), `checks_<output>.json` (every check, every iteration) and `log.jsonl` (the live step log the UI streams). Any output can be re-rendered exactly from its EDL and the source hash.
 
 Long-term memory: when a human overrides a decision, it is saved to `runs/_memory/prefs.json` and passed to the planner for the next lecture, so the agent learns the editor's taste.
 
@@ -132,8 +134,8 @@ After each render, the agent inspects the actual output file:
 At most 3 iterations. Anything still failing is shown as **needs review**, never as passed.
 
 ### Guardrails
-- **Consent:** upload requires attesting the recording is covered by the institution's recording consent (Masters Union records every session); the attestation is stored with the run.
-- **Human approval:** outputs can't be rendered or downloaded until a named human approves the plan. Every decision is visible with its reason and can be toggled first.
+- **Consent:** class recordings are made with the institution's consent and are only available to people it gives access to (e.g. Masters Union records every session), so uploading one is the consent basis. That basis is stored with every run.
+- **Human approval:** outputs can't be rendered or downloaded until a human clicks Approve on the plan (time recorded); the server refuses output requests for unapproved runs. Every decision is visible with its reason and can be toggled first.
 - **Never posts:** there is no publishing code. Outputs are download-only.
 - **Student privacy:** audience speech is never included in reels or the recap (enforced by the validator, not just the prompt). Inaudible questions are removed, not guessed at.
 - **No words put in anyone's mouth:** captions come only from transcription; low-confidence words are highlighted for the reviewer; the model can't add text.
@@ -182,7 +184,7 @@ What this shows, honestly:
 
 ## Run it
 
-**Hosted:** open the live link, tick the consent box, click **Use the sample lecture** (or upload your own), review, approve.
+**Hosted:** open the live link, click **Use the sample lecture** (or drop your own), review the plan and the 📱 Shorts wall, click **Approve & render**.
 
 **Locally (one command with Docker):**
 ```bash

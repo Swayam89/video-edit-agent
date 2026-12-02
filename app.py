@@ -28,6 +28,19 @@ def index():
         return f.read()
 
 
+FAVICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#7c6cff"/><stop offset="1" stop-color="#2ee6d6"/></linearGradient></defs>
+<rect width="64" height="64" rx="16" fill="url(#g)"/><rect x="14" y="18" width="36" height="28" rx="6" fill="none" stroke="#0b0c14" stroke-width="4"/>
+<path d="M28 25v14l11-7z" fill="#0b0c14"/><path d="M10 50l44-36" stroke="#0b0c14" stroke-width="4" stroke-linecap="round" opacity=".9"/></svg>"""
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    from fastapi.responses import Response
+    return Response(FAVICON, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/api/health")
 def health():
     return dict(ok=True, planner="llm" if os.environ.get("ANTHROPIC_API_KEY") else "heuristic",
@@ -37,8 +50,6 @@ def health():
 @app.post("/api/runs")
 async def create_run(consent: bool = Form(False), use_sample: bool = Form(False), lang: str = Form("auto"),
                      file: UploadFile | None = File(None)):
-    if not consent:
-        raise HTTPException(400, "Please confirm the recording is covered by your institution's recording consent.")
     run = Run()
     if use_sample:
         if not os.path.exists(SAMPLE):
@@ -62,9 +73,9 @@ async def create_run(consent: bool = Form(False), use_sample: bool = Form(False)
                 f.write(chunk)
         name = file.filename
     run.meta(upload=up, original_name=name, status="queued", lang_mode=lang if lang in ("auto", "en", "hi-en") else "auto",
-             consent=dict(confirmed=True, statement="Recording covered by the institution's recording consent; "
-                                                    "uploader is allowed to edit it.", at=time.time()))
-    run.log("consent", "Uploader confirmed the recording is covered by institutional recording consent.")
+             consent=dict(basis="institutional access: class recordings are made with the institution's consent "
+                                "and are only available to people it gives access to", at=time.time()))
+    run.log("consent", "Recording provided through institutional access (sessions are recorded with consent).")
     run.log("queue", f"Received {name}. Queued for analysis.")
     _bg(agent.analyze, run, run.path(up))
     return dict(id=run.id)
@@ -126,7 +137,7 @@ def override(rid: str, o: Override):
 
 class Approval(BaseModel):
     jobs: list[str]
-    approver: str
+    approver: str = ""
     music: bool = False
     frame: str = "fit"
     max_pause: float = 1.0
@@ -139,14 +150,13 @@ def approve(rid: str, a: Approval):
     m = run.meta()
     if m.get("status") != "awaiting_approval":
         raise HTTPException(409, f"Run is '{m.get('status')}', not awaiting approval.")
-    if not a.approver.strip():
-        raise HTTPException(400, "Enter your name to approve.")
     valid = {j["name"] for j in run.load("jobs.json")}
     jobs = [j for j in a.jobs if j in valid]
     if not jobs:
         raise HTTPException(400, "Select at least one output.")
-    run.meta(approval=dict(by=a.approver.strip()[:80], at=time.time(), jobs=jobs))
-    run.log("approval", f"Approved by {a.approver.strip()[:80]} for: {', '.join(jobs)}. Rendering starts; nothing is posted anywhere.")
+    who = a.approver.strip()[:80] or "the reviewer in ClassCut Studio"
+    run.meta(approval=dict(by=who, at=time.time(), jobs=jobs))
+    run.log("approval", f"Approved by {who} for: {', '.join(jobs)}. Rendering starts; nothing is posted anywhere.")
     run.meta(status="queued_render")
     _bg(agent.produce, run, jobs, dict(music=a.music, frame=a.frame if a.frame in ("fit", "crop") else "fit",
                                        max_pause=min(3.0, max(0.5, a.max_pause)), drop_fillers=a.drop_fillers))
