@@ -3,7 +3,7 @@
 `roadtoycmu` · RTY Buildathon #2 · **Team claudey** · **Track 03 · Video generation**
 
 **Live link:** [**Open ClassCut in Google Colab**](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb): `Runtime → Run all`; the web app opens inside the notebook (free CPU runtime, about 2–3 min setup). One-command alternative on any machine with Docker: `docker build -t classcut . && docker run -p 7860:7860 classcut`.
-**Demo video (1–2 min):** _link goes here_
+**Demo video (1–2 min):** _link goes here (being uploaded)_
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb)
 
@@ -127,7 +127,7 @@ After each render, the agent inspects the actual output file:
 | audio clipping | true peak ≤ −0.9 dBFS | lower the limiter ceiling |
 | loudness | −16 ± 2 LUFS | re-level |
 | caption layout | no overlaps or captions past the end | shorter phrases |
-| **caption sync** | re-transcribes its own output: ≥ 80 % of caption words actually heard, median drift ≤ 0.2 s | shift captions by the measured drift |
+| **caption sync** | re-transcribes its own output (whole output, or six 20 s windows for long ones): captions match what is heard (≥ 75%, spelling-tolerant for Hinglish) and median drift ≤ 0.2 s | shift captions by the measured drift; otherwise flag for review |
 
 At most 3 iterations. Anything still failing is shown as **needs review**, never as passed.
 
@@ -139,7 +139,7 @@ At most 3 iterations. Anything still failing is shown as **needs review**, never
 - **No words put in anyone's mouth:** captions come only from transcription; low-confidence words are highlighted for the reviewer; the model can't add text.
 - **No meaning changes:** sentences stay whole and in original order. A plan that drops a unique content sentence is rejected. The recap and reels are labelled as excerpts.
 - **Honest output:** the UI shows which planner ran; if no stories are found it says so instead of inventing one; failed checks are surfaced.
-- **Abuse limits:** file type, size (400 MB) and length (25 min on the free host) caps; no voice cloning, face generation or speech synthesis in the product.
+- **Abuse limits:** file type, size (4 GB) and length (120 min) caps; no voice cloning, face generation or speech synthesis in the product.
 
 ---
 
@@ -200,7 +200,7 @@ Tests: `python -m pytest tests -q` · Bias eval (macOS voices): `python eval/bia
 The sample lecture is **synthetic**: macOS text-to-speech voices over a generated slide, with no real person's voice or likeness. The script is in `samples/make_lecture.py`.
 
 ## Built with
-Open source: [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (Whisper `base`, CTranslate2), [FFmpeg](https://ffmpeg.org), FastAPI, Uvicorn, Pillow, NumPy. API: Anthropic Claude (optional planner). Coding agent: Claude Code. Everything in this repo was written on 2 Dec 2026 between 15:45 and 19:00 IST.
+Open source: [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (Whisper `small`, batched, CTranslate2; Silero VAD), [FFmpeg](https://ffmpeg.org), FastAPI, Uvicorn, Pillow, NumPy. API: Anthropic Claude (optional planner). Coding agent: Claude Code. Everything in this repo was written on 2 Dec 2026 between 15:45 and 19:00 IST.
 
 ## Team claudey
 - Swayam Jain
