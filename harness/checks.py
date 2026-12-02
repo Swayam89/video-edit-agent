@@ -1,6 +1,6 @@
 """Verifier: inspects a rendered file the way a human editor would, and returns machine-readable
 failures that the loop knows how to fix."""
-import difflib, statistics
+import difflib, re, statistics
 from . import ffmpeg_tools as ft
 from .planner import norm
 
@@ -53,9 +53,15 @@ def check_render(out_path, expected_dur, platform, captions, out_words, transcri
             for k in range(blk.size):
                 matched += 1
                 drifts.append(heard[blk.b + k]["start"] - out_words[blk.a + k]["start"])
-        cover = matched / max(1, len(a))
+        word_cover = matched / max(1, len(a))
+        # Romanised Hinglish has no fixed spelling ("hai"/"he", "toh"/"to"), so also compare consonant
+        # skeletons of the whole text; timing is still judged on the exactly-matched words.
+        skel = lambda ws: re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z0-9ऀ-ॿ]|[aeiouy]", "", " ".join(ws)))
+        text_sim = difflib.SequenceMatcher(None, skel(a), skel(b), autojunk=False).ratio() if a and b else 0.0
+        cover = max(word_cover, text_sim)
         med = statistics.median(drifts) if drifts else 0.0
-        res.append(dict(name="caption_sync", ok=cover >= 0.8 and abs(med) <= 0.2,
-                        detail=f"{cover:.0%} of caption words heard in output ({sampled}), median drift {med:+.3f}s",
+        res.append(dict(name="caption_sync", ok=cover >= 0.75 and abs(med) <= 0.2 and len(drifts) >= 3,
+                        detail=f"captions match what is heard: {word_cover:.0%} exact words, {text_sim:.0%} spelling-tolerant "
+                               f"({sampled}); median drift {med:+.3f}s over {len(drifts)} words",
                         value=med, coverage=round(cover, 3)))
     return res

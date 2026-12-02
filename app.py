@@ -129,7 +129,7 @@ class Approval(BaseModel):
     approver: str
     music: bool = False
     frame: str = "fit"
-    max_pause: float = 0.45
+    max_pause: float = 1.0
     drop_fillers: bool = True
 
 
@@ -149,7 +149,7 @@ def approve(rid: str, a: Approval):
     run.log("approval", f"Approved by {a.approver.strip()[:80]} for: {', '.join(jobs)}. Rendering starts; nothing is posted anywhere.")
     run.meta(status="queued_render")
     _bg(agent.produce, run, jobs, dict(music=a.music, frame=a.frame if a.frame in ("fit", "crop") else "fit",
-                                       max_pause=min(2.0, max(0.2, a.max_pause)), drop_fillers=a.drop_fillers))
+                                       max_pause=min(3.0, max(0.5, a.max_pause)), drop_fillers=a.drop_fillers))
     return dict(ok=True)
 
 

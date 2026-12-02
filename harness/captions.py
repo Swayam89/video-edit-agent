@@ -100,3 +100,53 @@ def render_caption_pngs(captions, outdir, W, H):
         img.save(p)
         paths.append(p)
     return paths
+
+
+def _overlay_image(c, W, H):
+    """One caption/title as an RGBA image (same look as render_caption_pngs)."""
+    top = c.get("pos") == "top"
+    font = _font(max(14, int(min(W, H * 0.75) * (0.045 if top else 0.062))), c["text"])
+    d0 = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    text = _wrap(c["text"], font, W * 0.86, d0)
+    bbox = d0.multiline_textbbox((0, 0), text, font=font, stroke_width=3, align="center")
+    tw, th = int(bbox[2] - bbox[0] + 1), int(bbox[3] - bbox[1] + 1)
+    pad = 14
+    img = Image.new("RGBA", (int(min(W, tw + 2 * pad)), int(th + 2 * pad)), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(img)
+    bg = (20, 40, 80, 215) if top else (0, 0, 0, 120)
+    fg = (255, 214, 102, 255) if c.get("speaker") == "student" else (255, 255, 255, 255)
+    dr.rounded_rectangle([0, 0, img.width - 1, img.height - 1], 14, fill=bg)
+    dr.multiline_text((pad - bbox[0], pad - bbox[1]), text, font=font, fill=fg, align="center",
+                      stroke_width=0 if top else 3, stroke_fill=(0, 0, 0, 255))
+    return img
+
+
+def compose_overlay_track(overlays, outdir, W, H, total):
+    """Merge every caption and title into ONE transparent image sequence (ffmpeg concat list), so the
+    renderer composites a single overlay layer instead of one per caption. Returns the list path."""
+    os.makedirs(outdir, exist_ok=True)
+    pts = sorted({0.0, round(total, 3)} | {round(min(max(o["start"], 0), total), 3) for o in overlays}
+                 | {round(min(max(o["end"], 0), total), 3) for o in overlays})
+    cache, imgs, lines = {}, {}, []
+    for a, b in zip(pts, pts[1:]):
+        if b - a < 0.001:
+            continue
+        active = tuple(i for i, o in enumerate(overlays) if o["start"] <= a + 1e-4 and o["end"] >= b - 1e-4)
+        if active not in cache:
+            canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            for i in active:
+                o = overlays[i]
+                im = imgs.get(i) or imgs.setdefault(i, _overlay_image(o, W, H))
+                y = int(H * 0.06) if o.get("pos") == "top" else int(H * 0.72)
+                canvas.alpha_composite(im, ((W - im.width) // 2, min(y, H - im.height)))
+            p = os.path.join(outdir, f"track_{W}x{H}_{len(cache):05d}.png")
+            canvas.save(p, optimize=False, compress_level=1)
+            cache[active] = p
+        lines.append(f"file '{cache[active]}'\nduration {b - a:.3f}\n")
+    if not lines:
+        return None
+    lines.append(f"file '{cache[active]}'\n")  # concat demuxer: repeat the last frame
+    lst = os.path.join(outdir, f"track_{W}x{H}.txt")
+    with open(lst, "w") as f:
+        f.write("".join(lines))
+    return lst

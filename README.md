@@ -50,11 +50,36 @@ Doing this by hand takes a video editor roughly an hour per lecture. That's why 
 
 Indian classes switch between Hindi and English mid-sentence, so the harness doesn't assume one language:
 
-- **Transcription follows the switch:** faster-whisper runs with per-segment language detection (`multilingual=True`) instead of locking to the language of the first 30 seconds, with a mixed filler prompt ("um, uh, like… toh, matlab, achha… तो, मतलब"). For Hindi-heavy lectures, set `WHISPER_MODEL=small`; `base` is weak on Hindi (see the eval below).
+- **You choose the lecture language: Auto, English, or Hindi + English.** *Auto* picks one language for the file from four stretches of audio (not just the first 30 s, which in a real classroom is chatter before the lecturer starts; that exact failure happened on our real test recording). *Hindi + English* (also chosen automatically when Auto detects Hindi) transcribes code-switched speech as romanised Hinglish, which on our real recording was far more accurate than Devanagari decoding or forcing English. Each mode has its own spelling prompt (English, or romanised Hinglish with "toh, matlab, achha" fillers).
 - **Hindi fillers:** "matlab", "toh", "yaani", "achha", "haan" (romanised or Devanagari) are real words too, so like "like" they are only cut when set off by commas or pauses.
 - **Cues in three scripts:** story, fact, quote, definition, topic and logistics cues in English, romanised Hinglish ("jab main…", "yaad rakhna…", "ko kehte hain…") and Devanagari ("जब मैं…", "याद रखना…", "कहते हैं…"). The Claude planner reads Hindi natively; the cues back up the fallback planner.
 - **Devanagari captions:** sentence splitting knows the danda (।). Captions use Noto Sans Devanagari with HarfBuzz/raqm shaping in the Docker image, so vowel signs and conjuncts render correctly.
 - **Language-independent by design:** faint-question detection, cut placement, loudness and every render check are acoustic and work the same in any language.
+
+## Speed: how it listens to a 60-minute lecture
+
+The first version decoded audio one 30-second window at a time and took over 3 minutes on a 4.6-minute real classroom recording, which is useless for real lectures. Benchmarked on 2 minutes of that recording:
+
+| Transcription setup | Time for 120 s of audio | Speed |
+|---|---|---|
+| Sequential, CPU (first version) | 46 s | 2.6× real time |
+| **Batched** (VAD-chunked, decoded 8 at a time), CPU int8 | 8.3 s | 14× |
+| **Batched on Apple Metal GPU** (what the Mac uses now) | 4.1 s | 29× |
+
+The whole 4.6-minute lecture now goes from upload to a reviewed plan in **16 seconds**, so a 30-minute class takes about 2 minutes and a 60-minute class about 4. The agent picks the fastest device automatically: NVIDIA GPU (e.g. a Colab GPU runtime), then Apple Metal, then batched CPU. Voice-activity detection is deliberately lenient so quiet student speech isn't thrown away, and anything it skips is caught by the boost-and-re-transcribe loop. For long outputs, the caption-sync check spot-checks six 20-second windows instead of re-transcribing the whole video.
+
+## Tested on a real Masters Union recording (not published)
+
+We ran a real 4.6-minute class recording through it (room-camera audio; the professor teaches in Hindi-English; covered by the institution's recording consent; kept on the laptop, never committed or uploaded). It exposed real problems, which we fixed today:
+
+| Problem on the real recording | Cause | Fix |
+|---|---|---|
+| Transcript was gibberish, under 50% right | Whisper `base` is too small for far-field Hinglish; our filler prompt contained Devanagari, which pushed even English speech into Devanagari; greedy decoding fell into repetition loops ("gegegege…") | `small` model by default; per-language prompts (English, or **romanised Hinglish**, the way students actually write it); beam search 5 with a repetition penalty and a compression-ratio guard; speech band-pass, denoise and loudness levelling on the audio fed to the recogniser |
+| Detected the wrong language | Language was guessed from the first 30 s, which was pre-class chatter | Detect from 4 stretches; if the lecture is Hindi or another Indic language, transcribe as romanised Hinglish |
+| 3+ minutes to analyse 4.6 minutes | Sequential decoding | Batched decoding on Apple Metal / GPU (see Speed) |
+| Rendering slower than real time | One filter branch per cut and one overlay layer per caption | Single-pass cutting and one pre-composed caption track, plus hardware encode |
+
+**After the fixes, on the same recording:** 688 words of readable romanised Hinglish ("Non-executive kaun hote hain… jo log shareholders hote hai but employees of the company nahi hain… LIC ne mujhe representative bheja ki aap LIC ko represent karo… So they are known as non-executive directors aur directors ki sitting fees hoti hain"), 6 quiet stretches recovered by boosting and re-transcribing, one fact reel and a 55-second recap, analysed in **40 seconds**. It's still not perfect: some words are misheard in the far-field audio. The UI underlines low-confidence words for the reviewer, and a lapel mic or `WHISPER_MODEL=large-v3-turbo` would improve it further.
 
 ## How the harness works (Agent = Model + Harness)
 
@@ -76,7 +101,7 @@ The model never chooses timestamps, never writes caption text, and never reorder
 ### Tools: `harness/ffmpeg_tools.py`, `transcribe.py`, `audio_analysis.py`, `captions.py`
 | Tool | What it does |
 |---|---|
-| `transcribe` | faster-whisper (runs on the server; audio never goes to a third party) with per-word timestamps |
+| `transcribe` | faster-whisper **batched pipeline** on the fastest device (CUDA, Apple Metal, CPU), with per-word timestamps, lenient VAD, capped fallbacks and hallucinated-silence skipping; streams words to the UI as they're decoded. Runs on the server; audio never goes to a third party |
 | `rms_frames`, `snap_to_silence` | 10 ms energy frames; every cut is placed at the quietest frame in the gap between two words |
 | `classify_words`, `analyze_units` | Per-word loudness (so a quiet question glued onto the answer by the transcriber is split off), the lecturer level, the room-noise floor, and the SNR (signal-to-noise ratio) of every sentence: lecturer, faint-recoverable or faint-inaudible |
 | `untranscribed_speech`, `recover_faint_speech` | The "make it heard" loop: finds voiced stretches the transcriber skipped. If their SNR allows, it boosts them to the lecturer's level and re-transcribes them alone; recovered words are kept (boosted, denoised, captioned `Q:`), otherwise the stretch stays cut and marked |

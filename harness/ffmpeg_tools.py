@@ -18,6 +18,26 @@ class ToolError(RuntimeError):
     pass
 
 
+_HW = None
+
+
+def hw():
+    """Hardware decode/encode if this machine has it (Apple VideoToolbox, NVIDIA NVENC), else software."""
+    global _HW
+    if _HW is None:
+        enc = subprocess.run([FFMPEG, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+        acc = subprocess.run([FFMPEG, "-hide_banner", "-hwaccels"], capture_output=True, text=True).stdout
+        mode = os.environ.get("VIDEO_HW", "auto")
+        if mode != "off" and "h264_videotoolbox" in enc:
+            _HW = dict(dec=["-hwaccel", "videotoolbox"] if "videotoolbox" in acc else [],
+                       enc=["-c:v", "h264_videotoolbox", "-b:v", "5M", "-allow_sw", "1"], name="videotoolbox")
+        elif mode != "off" and "h264_nvenc" in enc and "cuda" in acc:
+            _HW = dict(dec=["-hwaccel", "cuda"], enc=["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"], name="nvenc")
+        else:
+            _HW = dict(dec=[], enc=None, name="cpu")
+    return _HW
+
+
 def run(cmd, timeout=900):
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if p.returncode != 0:
@@ -115,40 +135,63 @@ def render(src, segments, overlays, out, platform, caption_dir, focus=0.5, gain_
     W, H = (P["w"], P["h"]) if not preview else (P["w"] // 4 * 2, P["h"] // 4 * 2)
     n = len(segments)
     fc = []
-    if has_video:
+    single_pass = n > int(os.environ.get("SINGLE_PASS_ABOVE", "12"))
+    if single_pass:
+        # Long edits (a full lecture has hundreds of cuts): decode once at 25 fps and keep the planned
+        # ranges with select/aselect, instead of one trim branch per cut (slow, memory-hungry).
+        # Cut points already sit at the quietest 10 ms between words, so no per-cut fades are needed.
+        keep = "+".join(f"between(t,{sg['start']:.3f},{sg['end']:.3f})" for sg in segments)
+        boosts = [sg for sg in segments if sg.get("gain_db", 0) > 0]
+        aboost = "".join(f"volume=enable='between(t,{sg['start']:.3f},{sg['end']:.3f})':volume={sg['gain_db']:.1f}dB,"
+                         for sg in boosts)
+        if boosts:
+            aboost = "highpass=f=90," + aboost
+        if has_video:
+            fc.append(f"[0:v]fps=25,select='{keep}',setpts=N/25/TB[vc]")
+        fc.append(f"[0:a]aresample=48000,{aboost}aselect='{keep}',asetpts=N/48000/TB[ac]")
+    else:
+        if has_video:
+            for i, sg in enumerate(segments):
+                fc.append(f"[0:v]trim=start={sg['start']:.3f}:end={sg['end']:.3f},setpts=PTS-STARTPTS[v{i}]")
         for i, sg in enumerate(segments):
-            fc.append(f"[0:v]trim=start={sg['start']:.3f}:end={sg['end']:.3f},setpts=PTS-STARTPTS[v{i}]")
-    for i, sg in enumerate(segments):
-        d = sg["end"] - sg["start"]
-        fd = min(0.02, d / 4)
-        boost = ""
-        if sg.get("gain_db", 0) > 0:
-            boost = f"highpass=f=120,afftdn=nf=-45,volume={sg['gain_db']:.1f}dB,"
-        fc.append(f"[0:a]atrim=start={sg['start']:.3f}:end={sg['end']:.3f},asetpts=PTS-STARTPTS,{boost}"
-                  f"afade=t=in:d={fd:.3f},afade=t=out:st={max(0, d - fd):.3f}:d={fd:.3f}[a{i}]")
+            d = sg["end"] - sg["start"]
+            fd = min(0.02, d / 4)
+            boost = ""
+            if sg.get("gain_db", 0) > 0:
+                boost = f"highpass=f=120,afftdn=nf=-45,volume={sg['gain_db']:.1f}dB,"
+            fc.append(f"[0:a]atrim=start={sg['start']:.3f}:end={sg['end']:.3f},asetpts=PTS-STARTPTS,{boost}"
+                      f"afade=t=in:d={fd:.3f},afade=t=out:st={max(0, d - fd):.3f}:d={fd:.3f}[a{i}]")
     ar = W / H
     if has_video:
-        fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
+        if not single_pass:
+            fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
         if frame == "crop":
             fc.append(f"[vc]crop='min(iw,ih*{ar:.6f})':'min(ih,iw/{ar:.6f})':"
                       f"'(iw-min(iw,ih*{ar:.6f}))*{focus:.3f}':'(ih-min(ih,iw/{ar:.6f}))/2',"
                       f"scale={W}:{H},setsar=1,fps=25,format=yuv420p[vb]")
         else:  # fit: whole frame (slides stay readable) over a blurred fill of the same footage
             fc.append(f"[vc]split[vbg][vfg]")
-            fc.append(f"[vbg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=20:2,eq=brightness=-0.08[bgb]")
+            w4, h4 = W // 8 * 2, H // 8 * 2  # blur at quarter size, then scale up: same look, ~1/16 the work
+            fc.append(f"[vbg]scale={w4}:{h4}:force_original_aspect_ratio=increase,crop={w4}:{h4},boxblur=5:1,"
+                      f"eq=brightness=-0.08,scale={W}:{H}[bgb]")
             fc.append(f"[vfg]scale={W}:{H}:force_original_aspect_ratio=decrease[fgs]")
             fc.append(f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=25,format=yuv420p[vb]")
     else:
-        fc.append("".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[ac]")
+        if not single_pass:
+            fc.append("".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[ac]")
         fc.append(f"color=c=0x101418:s={W}x{H}:r=25,format=yuv420p[vb]")
     inputs = [FFMPEG, "-y", "-v", "error", "-i", src]
     idx, last = 1, "vb"
-    pngs = render_caption_pngs(overlays, caption_dir, W, H)
-    for k, (ov, png) in enumerate(zip(overlays, pngs)):
-        inputs += ["-i", png]
-        y = "H*0.06" if ov.get("pos") == "top" else "H*0.72"
-        fc.append(f"[{last}][{idx}:v]overlay=x=(W-w)/2:y={y}:enable='between(t,{ov['start']:.3f},{ov['end']:.3f})'[o{k}]")
-        last, idx = f"o{k}", idx + 1
+    if overlays:
+        # all captions/titles pre-composed into one transparent track -> a single overlay layer
+        from .captions import compose_overlay_track
+        total = sum(sg["end"] - sg["start"] for sg in segments)
+        track = compose_overlay_track(overlays, caption_dir, W, H, total)
+        if track:
+            inputs += ["-f", "concat", "-safe", "0", "-i", track]
+            fc.append(f"[{idx}:v]format=rgba[ovt]")
+            fc.append(f"[{last}][ovt]overlay=0:0:eof_action=pass:repeatlast=0,format=yuv420p[o0]")
+            last, idx = "o0", idx + 1
     if music:
         inputs += ["-i", music]
         fc.append(f"[ac]volume={gain_db:.2f}dB,asplit=2[voice][sc]")
@@ -164,9 +207,13 @@ def render(src, segments, overlays, out, platform, caption_dir, focus=0.5, gain_
     script = out + ".filter.txt"
     with open(script, "w") as f:
         f.write(";\n".join(fc))
-    cmd = inputs + ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "[aout]",
-                    "-c:v", "libx264", "-preset", "ultrafast" if preview else "veryfast",
-                    "-crf", "30" if preview else "23", "-c:a", "aac", "-b:a", "128k",
+    h = hw()
+    if h["dec"] and has_video:
+        i = inputs.index("-i")  # hardware decode applies to the source (first input) only
+        inputs[i:i] = h["dec"]
+    venc = h["enc"] or ["-c:v", "libx264", "-preset", "ultrafast" if preview else "veryfast", "-crf", "30" if preview else "23"]
+    cmd = inputs + ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "[aout]"] + venc + [
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                     "-movflags", "+faststart", "-shortest", out]
     if progress_path:
         cmd[1:1] = ["-progress", progress_path, "-nostats"]

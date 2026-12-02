@@ -14,7 +14,7 @@ from .transcribe import transcribe
 
 MAX_ITERS = int(os.environ.get("MAX_ITERS", "3"))
 MAX_SOURCE_MIN = float(os.environ.get("MAX_SOURCE_MIN", "120"))
-VERIFY_MODEL = os.environ.get("VERIFY_MODEL", os.environ.get("WHISPER_MODEL", "base"))
+VERIFY_MODEL = os.environ.get("VERIFY_MODEL", os.environ.get("WHISPER_MODEL", "small"))
 
 
 def _ctx(run):
@@ -74,8 +74,10 @@ def analyze(run: Run, src):
         run.log("acoustics", f"lecturer level {ac['main_level_db']} dBFS, room noise {ac['noise_floor_db']} dBFS; "
                              f"{len(faint)} faint audience segment(s): " +
                              ", ".join(f"#{u['id']} {u['speech']} (SNR {u['snr_db']} dB)" for u in faint))
-        nf = sum(u["fillers"] for u in units)
-        run.log("fillers", f"{nf} filler words found (um/uh, and 'like'/'you know' only when used as fillers)")
+        nf_all, nf_cut = audio_analysis.isolate_fillers(tr["words"], units, rms)
+        run.save("units.json", units)
+        run.log("fillers", f"{nf_all} filler words heard; {nf_cut} stand alone between silences and will be cut, "
+                           f"{nf_all - nf_cut} sit inside fluent speech and stay (cutting them would make jump cuts)")
         prefs = load_prefs()
         p = planner.plan(units, tr["words"], prefs, log=run.log)
         run.save("plan.json", p)
@@ -159,7 +161,7 @@ def produce(run: Run, approved, options):
 def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify, options):
     name, platform = job["name"], job["platform"]
     unit_ids = list(job["units"])
-    state = dict(gain_db=0.0, ceiling_db=-1.5, caption_shift=0.0, max_pause=float(options.get("max_pause", 0.45)), max_words=4)
+    state = dict(gain_db=0.0, ceiling_db=-1.5, caption_shift=0.0, max_pause=float(options.get("max_pause", 1.0)), max_words=4)
     drop_fillers = bool(options.get("drop_fillers", True))
     history, fix_log = [], []
     for it in range(1, MAX_ITERS + 1):
@@ -208,8 +210,8 @@ def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify
             elif r["name"] == "loudness" and r.get("value") is not None:
                 state["gain_db"] += max(-6, min(6, K.LUFS_TARGET - r["value"])); fixes.append("re-level loudness")
             elif r["name"] in ("platform_length",) and len(unit_ids) > 1:
-                if state["max_pause"] > 0.25:
-                    state["max_pause"] = 0.25; fixes.append("tighten pauses to 0.25s")
+                if state["max_pause"] > 0.6:
+                    state["max_pause"] = 0.6; fixes.append("shorten pauses longer than 0.6s")
                 else:
                     dropped = unit_ids.pop(); fixes.append(f"drop last sentence #{dropped} to fit platform limit")
             elif r["name"] == "caption_layout":

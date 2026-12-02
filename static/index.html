@@ -231,8 +231,8 @@ input[type=range]{width:100%;accent-color:var(--vio)}
     </div>
     <div class="sec">
       <h3>Edit settings</h3>
-      <div class="row"><label>Remove filler words<span class="sub">um, uh · "like", "matlab" only as fillers</span></label><span class="tg"><input type="checkbox" id="optFill" checked><span></span></span></div>
-      <div class="row" style="display:block"><label>Shorten pauses longer than <b id="pv" style="font-family:var(--mono)">0.45 s</b></label><input type="range" id="optPause" min="0.25" max="1.5" step="0.05" value="0.45"></div>
+      <div class="row"><label>Remove filler words<span class="sub">only when they stand alone between silences</span></label><span class="tg"><input type="checkbox" id="optFill" checked><span></span></span></div>
+      <div class="row" style="display:block"><label>Shorten pauses longer than <b id="pv" style="font-family:var(--mono)">1.00 s</b></label><input type="range" id="optPause" min="0.5" max="3" step="0.1" value="1.0"></div>
       <div class="row" style="display:block"><label style="display:block;margin-bottom:7px">Vertical (9:16) framing</label>
         <div class="seg" id="optFrame"><button data-v="fit" class="on">Whole slide</button><button data-v="crop">Crop centre</button></div></div>
       <div class="row"><label>Music bed<span class="sub">generated, royalty-free, ducked</span></label><span class="tg"><input type="checkbox" id="optMusic"><span></span></span></div>
@@ -480,7 +480,7 @@ function changes(){const dec=decOf(),units=D.units,W=D.words,mp=+$("#optPause").
     else if(!d.keep)items.push({k:"retake",ico:"↺",t:u.start,title:"Sentence dropped",q:u.text,why:d.reason,u:u.id,keep:d.keep});
     if(fillOn)u.filler_idx.forEach(i=>items.push({k:"filler",ico:"~",t:W[i].start,title:`Filler “${W[i].w.replace(/[,.]/g,"")}” cut`,why:"set off by pauses or commas, not part of a sentence",u:u.id,keep:d.keep,small:1}))});
   (D.acoustics?.untranscribed||[]).forEach(r=>items.push({k:"remove",ico:"✕",t:r.start,title:"Faint speech removed",why:`no intelligible words, SNR ${r.snr_db} dB`}));
-  gaps(mp).forEach(g=>items.push({k:"pause",ico:"⏸",t:g.a,end:g.b,title:`Pause ${g.d.toFixed(1)} s → 0.2 s`,why:"dead air while the class waits"}));
+  gaps(mp).forEach(g=>items.push({k:"pause",ico:"⏸",t:g.a,end:g.b,title:`Pause ${g.d.toFixed(1)} s → 0.4 s`,why:"dead air while the class waits"}));
   (D.plan?.reels||[]).forEach(r=>items.push({k:"reel",ico:"★",t:D.units[r.units[0]].start,end:D.units[r.units.at(-1)].end,title:r.title,why:r.reason,q:r.units.map(i=>D.units[i].text).join(" ")}));
   if(D.plan?.recap)items.push({k:"recap",ico:"60",t:0,title:`Lecture in 60 s: ${D.plan.recap.units.length} sentences, ~${D.plan.recap.est_seconds}s`,why:"key teaching lines, whole and in original order"});
   return items.sort((a,b)=>a.t-b.t)}
@@ -496,7 +496,7 @@ function renderChanges(){const items=changes();
   $$("#feed .tog").forEach(b=>b.onclick=async()=>{b.disabled=true;await fetch(`/api/runs/${RID}/override`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({unit:+b.dataset.u,keep:b.dataset.k==="true"})});SINCE=SINCE;await poll(true);renderAll();toast("Saved. The agent will remember this choice")});
   renderStats(items)}
 function cleanEstimate(){const dec=decOf(),mp=+$("#optPause").value,fillOn=$("#optFill").checked;let tot=0,prev=null;
-  D.units.forEach(u=>{if(!dec[u.id]?.keep)return;const fs=new Set(fillOn?u.filler_idx:[]);u.word_idx.forEach(i=>{if(fs.has(i))return;const w=D.words[i];tot+=w.end-w.start;if(prev){const g=w.start-prev.end;tot+=g>mp?0.2:Math.max(0,g)}prev=w})});return tot}
+  D.units.forEach(u=>{if(!dec[u.id]?.keep)return;const fs=new Set(fillOn?u.filler_idx:[]);u.word_idx.forEach(i=>{if(fs.has(i))return;const w=D.words[i];tot+=w.end-w.start;if(prev){const g=w.start-prev.end;tot+=g>mp?0.4:Math.max(0,g)}prev=w})});return tot}
 function renderStats(items){const c=k=>items.filter(i=>i.k===k).length;const src=D.meta.probe?.duration||DUR,cl=cleanEstimate();
   $("#sSaved").textContent=`${fmt(src-cl)}`;$("#sSavedSub").textContent=`time saved · ${fmt(src)} → ≈${fmt(cl)} (${Math.round(100*(src-cl)/src)}% shorter)`;
   $("#sFill").textContent=c("filler");$("#sPause").textContent=c("pause");$("#sBoost").textContent=c("boost");$("#sRemove").textContent=c("remove");$("#sReels").textContent=c("reel");$("#sRecap").textContent=D.plan?.recap?Math.round(D.plan.recap.est_seconds)+"s":"-"}

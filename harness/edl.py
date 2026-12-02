@@ -6,9 +6,124 @@ from .ffmpeg_tools import snap_to_silence
 PAD_IN, PAD_OUT = 0.08, 0.12
 
 
-def build_edl(words, units, keep_units, rms, max_pause=0.45, drop_fillers=True, duration=None, gains=None):
-    """keep_units: iterable of unit ids (any order; output is always chronological).
-    gains: {unit_id: dB} for faint speech that must be boosted."""
+HOP = 0.01
+
+
+def _db(rms):
+    import numpy as np
+    return 20 * np.log10(np.maximum(rms, 1e-6))
+
+
+def _to_silence(db, floor, t, direction, limit=0.5, margin=8.0):
+    """Move t outward (direction -1 = earlier, +1 = later) to the first quiet frame, at most `limit` s.
+    If there's no silence nearby we keep the extra audio rather than clip speech."""
+    i = int(t / HOP)
+    for k in range(int(limit / HOP)):
+        j = i + direction * k
+        if j < 0 or j >= len(db):
+            break
+        if db[j] < floor + margin:
+            return round(max(0.0, j * HOP + (HOP if direction > 0 else 0.0)), 3)
+    return round(max(0.0, t + direction * limit), 3)
+
+
+def _voiced_frac(db, floor, t0, t1, margin=10.0):
+    a, b = max(0, int(t0 / HOP)), max(0, int(t1 / HOP))
+    seg = db[a:b]
+    return float((seg > floor + margin).mean()) if len(seg) else 0.0
+
+
+def build_edl(words, units, keep_units, rms, max_pause=1.0, drop_fillers=True, duration=None, gains=None,
+              keep_pause=0.4):
+    """Subtractive, editor-style cut list (source time). Keeps each kept sentence's FULL audio span (including
+    words the transcriber missed), leaves natural pauses under `max_pause` untouched, shortens only truly silent
+    gaps to `keep_pause`, snaps every cut outward to real silence, and removes a filler only when the
+    planner marked it as standing alone between silences. keep_units: unit ids; gains: {unit_id: dB}."""
+    import numpy as np
+    gains = gains or {}
+    keep = set(keep_units)
+    db = _db(rms)
+    floor = float(np.percentile(db, 10))
+    loud = db[db > floor + 10]
+    speech_ref = float(np.percentile(loud, 60)) if len(loud) else floor + 30
+    dur = duration or (words[-1]["end"] + 0.5 if words else 0)
+    order = sorted(units, key=lambda u: u["start"])
+    pos = {u["id"]: k for k, u in enumerate(order)}
+    spans = []
+    for u in order:
+        if u["id"] not in keep:
+            continue
+        k = pos[u["id"]]
+        lo = order[k - 1]["end"] if k > 0 and order[k - 1]["id"] not in keep else 0.0
+        hi = order[k + 1]["start"] if k + 1 < len(order) and order[k + 1]["id"] not in keep else dur
+        s = max(lo, _to_silence(db, floor, u["start"], -1))
+        e = min(hi, _to_silence(db, floor, u["end"], +1))
+        spans.append(dict(start=s, end=max(e, s + 0.05), units=[u["id"]], gain_db=gains.get(u["id"], 0.0), k=k))
+    segs = []
+    for sp in spans:
+        if segs:
+            prev = segs[-1]
+            between = [order[j]["id"] for j in range(prev["k"] + 1, sp["k"])]
+            gap = sp["start"] - prev["end"]
+            contiguous = not between
+            # a long gap that still contains lecturer-level sound is speech the transcriber missed: keep it.
+            # (quiet audience speech is below this level, so an inaudible question is still cut)
+            speechy = contiguous and gap > max_pause and _voiced_frac(db, floor, prev["end"], sp["start"],
+                                                                      margin=speech_ref - 12 - floor) > 0.25
+            if contiguous and (gap <= max_pause or speechy):
+                if sp["gain_db"] == prev["gain_db"]:
+                    prev["end"] = sp["end"]; prev["units"] += sp["units"]; prev["k"] = sp["k"]
+                    continue
+                mid = round(prev["end"] + max(0.0, gap) / 2, 3)   # different gain: split, remove nothing
+                prev["end"] = mid
+                sp = dict(sp, start=mid)
+            else:  # a real cut: keep a natural breath either side of it
+                pad = keep_pause / 2
+                prev["end"] = round(min(prev["end"] + pad, prev["end"] + max(0.0, gap) / 2), 3)
+                sp = dict(sp, start=round(max(sp["start"] - pad, sp["start"] - max(0.0, gap) / 2), 3))
+        segs.append(dict(sp))
+    # don't chop the lecturer at the very start/end just because the transcript starts late / stops early
+    m = speech_ref - 12 - floor
+    if segs and segs[-1]["k"] == len(order) - 1 and _voiced_frac(db, floor, segs[-1]["end"], dur, margin=m) > 0.25:
+        segs[-1]["end"] = dur
+    if segs and spans and spans[0]["k"] == 0 and _voiced_frac(db, floor, 0.0, segs[0]["start"], margin=m) > 0.25:
+        segs[0]["start"] = 0.0
+    # remove isolated fillers (the planner only marks fillers that stand alone between silences)
+    if drop_fillers:
+        fill = sorted(i for u in units if u["id"] in keep for i in u["filler_idx"])
+        for i in fill:
+            w = words[i]
+            for n, s in enumerate(segs):
+                if s["start"] < w["start"] and w["end"] < s["end"]:
+                    a = _to_silence(db, floor, w["start"], -1, limit=0.15)
+                    b = _to_silence(db, floor, w["end"], +1, limit=0.15)
+                    if a - s["start"] > 0.1 and s["end"] - b > 0.1:
+                        segs[n:n + 1] = [dict(s, end=a), dict(s, start=b)]
+                    break
+    removed = {i for u in units if u["id"] in keep for i in u["filler_idx"]} if drop_fillers else set()
+    out = []
+    for s in segs:
+        ws = [i for i, w in enumerate(words) if s["start"] <= (w["start"] + w["end"]) / 2 < s["end"]
+              and i not in removed and _unit_of(units, i) in keep]
+        out.append(dict(start=round(s["start"], 3), end=round(min(dur, s["end"]), 3), words=ws,
+                        gain_db=s["gain_db"], unit=s["units"][0]))
+    return [s for s in out if s["end"] - s["start"] > 0.05]
+
+
+_U = {}
+
+
+def _unit_of(units, i):
+    key = id(units)
+    if key not in _U:
+        _U.clear()
+        _U[key] = {j: u["id"] for u in units for j in u["word_idx"]}
+    return _U[key].get(i)
+
+
+def build_edl_wordruns(words, units, keep_units, rms, max_pause=0.45, drop_fillers=True, duration=None, gains=None):
+    """Previous word-run editor (kept for reference/tests): cut list from transcribed words only.
+    Too aggressive on far-field audio where the transcriber misses or mistimes words."""
     gains = gains or {}
     w2u = {}
     for u in units:
