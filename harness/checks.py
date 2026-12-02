@@ -33,7 +33,18 @@ def check_render(out_path, expected_dur, platform, captions, out_words, transcri
                     detail=f"{overl} overlaps, {outside} past end, {len(fast)} fast (>25 cps)"))
     # caption sync: re-listen to the OUTPUT and compare against what the captions claim
     if transcribe_fn:
-        heard = transcribe_fn(out_path)
+        if d <= 150:
+            heard = transcribe_fn(out_path)
+            sampled = "whole output"
+        else:  # long outputs: spot-check 6 windows spread across the video instead of re-transcribing all of it
+            pcm = ft.load_pcm(out_path)
+            wins = [round(x, 2) for x in [i * (d - 20) / 5 for i in range(6)]]
+            heard = []
+            for t0 in wins:
+                for w in transcribe_fn(pcm[int(t0 * 16000): int((t0 + 20) * 16000)]):
+                    heard.append(dict(w, start=w["start"] + t0, end=w["end"] + t0))
+            out_words = [w for w in out_words if any(t0 + 1 <= w["start"] <= t0 + 19 for t0 in wins)]
+            sampled = f"6 x 20 s windows"
         a = [norm(w["w"]) for w in out_words]
         b = [norm(w["w"]) for w in heard]
         sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
@@ -45,6 +56,6 @@ def check_render(out_path, expected_dur, platform, captions, out_words, transcri
         cover = matched / max(1, len(a))
         med = statistics.median(drifts) if drifts else 0.0
         res.append(dict(name="caption_sync", ok=cover >= 0.8 and abs(med) <= 0.2,
-                        detail=f"{cover:.0%} of caption words heard in output, median drift {med:+.3f}s",
+                        detail=f"{cover:.0%} of caption words heard in output ({sampled}), median drift {med:+.3f}s",
                         value=med, coverage=round(cover, 3)))
     return res

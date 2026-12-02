@@ -41,7 +41,7 @@ def analyze(run: Run, src):
         mode = run.meta().get("lang_mode", "auto")
         tr = transcribe(src, on_words=_partial, mode=mode)
         run.save("transcript.json", tr)
-        run.log("transcribe", f"{len(tr['words'])} words, language={tr['language']} ({tr['language_prob']:.0%}), mode={tr['mode']}, model={tr['model']}")
+        run.log("transcribe", f"{len(tr['words'])} words, language={tr['language']} ({tr['language_prob']:.0%}), mode={tr['mode']}, model={tr['model']} on {tr.get('device')} (batched)")
         if not tr["words"]:
             raise ValueError("No speech was detected in this recording.")
         rms = ft.rms_frames(ft.load_pcm(src))

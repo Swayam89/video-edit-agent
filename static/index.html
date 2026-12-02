@@ -110,6 +110,14 @@ input[type=range]{width:100%;accent-color:var(--vio)}
 .bars{display:flex;gap:3px;height:26px;align-items:flex-end}.bars i{width:4px;background:var(--grad);border-radius:2px;animation:eq 1s ease-in-out infinite}
 .bars i:nth-child(2){animation-delay:.1s}.bars i:nth-child(3){animation-delay:.2s}.bars i:nth-child(4){animation-delay:.3s}.bars i:nth-child(5){animation-delay:.4s}.bars i:nth-child(6){animation-delay:.5s}.bars i:nth-child(7){animation-delay:.6s}
 @keyframes eq{0%,100%{height:5px}50%{height:26px}}
+.transport{display:flex;align-items:center;gap:8px;margin-top:8px;flex:none}
+.tbtn{width:34px;height:34px;border-radius:10px;background:var(--p2);border:1px solid var(--line2);display:grid;place-items:center;color:#dfe3ee;transition:.15s}
+.tbtn:hover{border-color:var(--vio);background:#8b5cf61a}.tbtn svg{width:15px;height:15px}
+.tbtn.on{border-color:var(--red);color:var(--red)}
+.ttime{font:600 12px var(--mono);color:#cfd4e2;min-width:110px}
+.vol{width:90px;accent-color:var(--vio)}
+.kbd{margin-left:auto;font:500 10.5px var(--mono);color:var(--dim)}.kbd b{color:var(--mute);border:1px solid var(--line2);border-radius:4px;padding:0 4px;margin:0 2px;font-weight:600}
+.prev{font:600 10.5px var(--mono);color:var(--cy);display:none}.prev.show{display:inline}
 .donebadge{position:absolute;top:14px;right:14px;display:none;align-items:center;gap:8px;background:#052e22;border:1px solid #34d39966;color:var(--grn);padding:7px 12px;border-radius:10px;font-weight:700;font-size:12.5px;animation:pop .4s}
 .donebadge.show{display:flex}
 
@@ -258,6 +266,17 @@ input[type=range]{width:100%;accent-color:var(--vio)}
           <div class="ticker" id="ovTick"></div>
         </div>
         <div class="donebadge" id="doneBadge">✓ All outputs passed their checks</div>
+      </div>
+      <div class="transport">
+        <button class="tbtn" id="tPlay" title="Play / pause (Space)"><svg viewBox="0 0 24 24" fill="currentColor" id="tPlayIc"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="tbtn" id="tStop" title="Stop: pause and go to start (Esc)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+        <button class="tbtn" id="tBack" title="Back 5 s (left arrow)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg></button>
+        <button class="tbtn" id="tFwd" title="Forward 5 s (right arrow)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M13 7l5 5-5 5M6 7l5 5-5 5"/></svg></button>
+        <button class="tbtn" id="tMute" title="Mute (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 010 6M19 6a8 8 0 010 12"/></svg></button>
+        <input type="range" class="vol" id="tVol" min="0" max="1" step="0.05" value="1" title="Volume">
+        <span class="ttime" id="tTime">0:00 / 0:00</span>
+        <span class="prev" id="tPrev">● previewing clip</span>
+        <span class="kbd"><b>Space</b>play <b>Esc</b>stop <b>M</b>mute <b>←→</b>5s</span>
       </div>
     </div>
     <div class="tl">
@@ -418,8 +437,21 @@ function renderTranscript(){const dec=decOf();const fillOn=$("#optFill").checked
   $("#tx").innerHTML=D.units.map(u=>{const fs=new Set(u.filler_idx);const st=u.speech!=="main";
     const ws=u.word_idx.map(i=>{const w=D.words[i];return `<span class="w${fs.has(i)&&fillOn?" f":""}${w.p<0.5?" low":""}" data-i="${i}" data-t="${w.start}">${esc(w.w)}</span>`}).join(" ");
     return `<span class="u${dec[u.id]?.keep?"":" drop"}${st?" stud":""}" data-u="${u.id}">${st?"<b>Q:</b> ":""}${ws}</span> `}).join("");
-  $$("#tx .w").forEach(w=>w.onclick=()=>{seekSource(+w.dataset.t)})}
-function seekSource(t){if(CUR!=="source")selectTab("source");const v=$("#vid");v.currentTime=t;v.play().catch(()=>{})}
+  $$("#tx .w").forEach(w=>w.onclick=()=>{seekSource(+w.dataset.t,+w.dataset.t+3)})}
+let PREVIEW_UNTIL=null;
+function prevOff(){PREVIEW_UNTIL=null;$("#tPrev").classList.toggle("show",false)}
+function seekSource(t,until){if(CUR!=="source")selectTab("source",true);const v=$("#vid");v.currentTime=Math.max(0,t-0.25);
+  PREVIEW_UNTIL=until??(t+4);$("#tPrev").classList.toggle("show",true);v.play().catch(()=>{})}
+function stopVideo(){const v=$("#vid");v.pause();v.currentTime=0;prevOff()}
+function togglePlay(){const v=$("#vid");prevOff();if(v.paused)v.play().catch(()=>{});else v.pause()}
+$("#tPlay").onclick=togglePlay;$("#tStop").onclick=stopVideo;
+$("#tBack").onclick=()=>{$("#vid").currentTime=Math.max(0,$("#vid").currentTime-5)};$("#tFwd").onclick=()=>{$("#vid").currentTime+=5};
+$("#tMute").onclick=()=>{const v=$("#vid");v.muted=!v.muted};$("#tVol").oninput=e=>{const v=$("#vid");v.volume=+e.target.value;v.muted=v.volume===0};
+const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+["play","pause","volumechange","emptied"].forEach(ev=>$("#vid").addEventListener(ev,()=>{const v=$("#vid");$("#tPlayIc").innerHTML=v.paused?PLAY:PAUSE;$("#tMute").classList.toggle("on",v.muted)}));
+addEventListener("keydown",e=>{if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;
+  if(e.code==="Space"){e.preventDefault();togglePlay()}else if(e.key==="Escape")stopVideo();else if(e.key==="m"||e.key==="M")$("#tMute").click();
+  else if(e.key==="ArrowLeft")$("#tBack").click();else if(e.key==="ArrowRight")$("#tFwd").click()});
 
 /* timeline */
 function drawWave(){const c=$("#wave"),r=c.getBoundingClientRect(),dpr=devicePixelRatio||1;c.width=r.width*dpr;c.height=r.height*dpr;const g=c.getContext("2d");g.scale(dpr,dpr);
@@ -436,20 +468,20 @@ function renderTimeline(){if(!DUR)return;
   $("#blocks").innerHTML=h;
   $("#lane").innerHTML=(D.plan?.reels||[]).map(r=>{const a=D.units[r.units[0]].start,b=D.units[r.units.at(-1)].end;return `<div class="reel" style="left:${pct(a)};width:${pct(b-a)}" title="${esc(r.title)}">${esc(r.type)}</div>`}).join("")}
 function gaps(mp){const out=[];const W=D.words||[];for(let i=1;i<W.length;i++){const a=W[i-1].end,b=W[i].start;if(b-a>mp)out.push({a,b,d:b-a})}return out}
-$("#track").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();seekSource(DUR*(e.clientX-r.left)/r.width)};
+$("#track").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const t=DUR*(e.clientX-r.left)/r.width;if(CUR!=="source")selectTab("source",true);$("#vid").currentTime=t};
 addEventListener("resize",()=>{drawWave()});
 
 /* changes feed */
 function changes(){const dec=decOf(),units=D.units,W=D.words,mp=+$("#optPause").value,fillOn=$("#optFill").checked,items=[];
   units.forEach(u=>{const d=dec[u.id];if(!d)return;
-    if(u.speech==="faint_recoverable")items.push({k:"boost",ico:"↑",t:u.start,title:`Student question boosted +${d.boost_db||""} dB`,q:u.text,why:d.reason,u:u.id,keep:d.keep});
+    if(u.speech==="faint_recoverable")items.push({k:"boost",ico:"↑",t:u.start,end:u.end,title:`Student question boosted +${d.boost_db||""} dB`,q:u.text,why:d.reason,u:u.id,keep:d.keep});
     else if(u.speech==="faint_inaudible")items.push({k:"remove",ico:"✕",t:u.start,title:"Inaudible question removed",q:u.text,why:d.reason});
     else if(d.reason.startsWith("Human override"))items.push({k:"human",ico:"✎",t:u.start,title:`You chose to ${d.keep?"keep":"drop"} this line`,q:u.text,why:"Remembered for future lectures",u:u.id,keep:d.keep});
     else if(!d.keep)items.push({k:"retake",ico:"↺",t:u.start,title:"Sentence dropped",q:u.text,why:d.reason,u:u.id,keep:d.keep});
     if(fillOn)u.filler_idx.forEach(i=>items.push({k:"filler",ico:"~",t:W[i].start,title:`Filler “${W[i].w.replace(/[,.]/g,"")}” cut`,why:"set off by pauses or commas, not part of a sentence",u:u.id,keep:d.keep,small:1}))});
   (D.acoustics?.untranscribed||[]).forEach(r=>items.push({k:"remove",ico:"✕",t:r.start,title:"Faint speech removed",why:`no intelligible words, SNR ${r.snr_db} dB`}));
-  gaps(mp).forEach(g=>items.push({k:"pause",ico:"⏸",t:g.a,title:`Pause ${g.d.toFixed(1)} s → 0.2 s`,why:"dead air while the class waits"}));
-  (D.plan?.reels||[]).forEach(r=>items.push({k:"reel",ico:"★",t:D.units[r.units[0]].start,title:r.title,why:r.reason,q:r.units.map(i=>D.units[i].text).join(" ")}));
+  gaps(mp).forEach(g=>items.push({k:"pause",ico:"⏸",t:g.a,end:g.b,title:`Pause ${g.d.toFixed(1)} s → 0.2 s`,why:"dead air while the class waits"}));
+  (D.plan?.reels||[]).forEach(r=>items.push({k:"reel",ico:"★",t:D.units[r.units[0]].start,end:D.units[r.units.at(-1)].end,title:r.title,why:r.reason,q:r.units.map(i=>D.units[i].text).join(" ")}));
   if(D.plan?.recap)items.push({k:"recap",ico:"60",t:0,title:`Lecture in 60 s: ${D.plan.recap.units.length} sentences, ~${D.plan.recap.est_seconds}s`,why:"key teaching lines, whole and in original order"});
   return items.sort((a,b)=>a.t-b.t)}
 const KN={all:"All",filler:"Fillers",pause:"Pauses",boost:"Boosted",remove:"Removed",retake:"Dropped",reel:"Reels",human:"Yours"};
@@ -459,8 +491,8 @@ function renderChanges(){const items=changes();
   $$("#filters button").forEach(b=>b.onclick=()=>{FILTER=b.dataset.k;renderChanges()});
   $("#nchg").textContent=items.length;
   const show=items.filter(i=>FILTER==="all"||i.k===FILTER);
-  $("#feed").innerHTML=show.map((c,n)=>`<div class="ch k-${c.k}" data-t="${c.t}" style="animation-delay:${Math.min(n,20)*25}ms"><div class="ico">${c.ico}</div><div><div class="t1">${esc(c.title)} <em>${fmt(c.t)}</em></div>${c.q?`<div class="q">“${esc(c.q)}”</div>`:""}<div class="t2">${esc(c.why)}</div></div>${c.u!=null&&!c.small&&D.meta.status==="awaiting_approval"?`<button class="tog" data-u="${c.u}" data-k="${!c.keep}">${c.keep?"drop":"keep"}</button>`:"<span></span>"}</div>`).join("")||`<div class="hint">Nothing in this category.</div>`;
-  $$("#feed .ch").forEach(e=>e.onclick=ev=>{if(ev.target.classList.contains("tog"))return;seekSource(+e.dataset.t)});
+  $("#feed").innerHTML=show.map((c,n)=>`<div class="ch k-${c.k}" data-t="${c.t}" data-end="${c.end??0}"style="animation-delay:${Math.min(n,20)*25}ms"><div class="ico">${c.ico}</div><div><div class="t1">${esc(c.title)} <em>${fmt(c.t)}</em></div>${c.q?`<div class="q">“${esc(c.q)}”</div>`:""}<div class="t2">${esc(c.why)}</div></div>${c.u!=null&&!c.small&&D.meta.status==="awaiting_approval"?`<button class="tog" data-u="${c.u}" data-k="${!c.keep}">${c.keep?"drop":"keep"}</button>`:"<span></span>"}</div>`).join("")||`<div class="hint">Nothing in this category.</div>`;
+  $$("#feed .ch").forEach(e=>e.onclick=ev=>{if(ev.target.classList.contains("tog"))return;const t=+e.dataset.t,end=+e.dataset.end;seekSource(t,end>t?Math.min(end+0.3,t+12):t+3.5)});
   $$("#feed .tog").forEach(b=>b.onclick=async()=>{b.disabled=true;await fetch(`/api/runs/${RID}/override`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({unit:+b.dataset.u,keep:b.dataset.k==="true"})});SINCE=SINCE;await poll(true);renderAll();toast("Saved. The agent will remember this choice")});
   renderStats(items)}
 function cleanEstimate(){const dec=decOf(),mp=+$("#optPause").value,fillOn=$("#optFill").checked;let tot=0,prev=null;
@@ -496,11 +528,14 @@ function renderResults(){const res=D.results||{};const names=Object.keys(res);
     ${(r.fixes||[]).map(f=>`<div class="fx">fixed ${esc(f)}</div>`).join("")}
     <a href="/api/runs/${RID}/out/${n}.mp4?download=1">⬇ Download ${esc(n)}.mp4</a></div>`}).join(""):""}
 $("#tabs").querySelector('[data-src="source"]').onclick=()=>selectTab("source");
-function selectTab(n){CUR=n;$$("#tabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.src===n));$("#ov").classList.toggle("mini",n!=="source");const v=$("#vid");
-  v.src=n==="source"?`/api/runs/${RID}/source`:`/api/runs/${RID}/out/${n}.mp4`;v.play().catch(()=>{})}
+function selectTab(n,quiet){CUR=n;$$("#tabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.src===n));$("#ov").classList.toggle("mini",n!=="source");const v=$("#vid");
+  const was=v.muted,vol=v.volume;prevOff();
+  v.src=n==="source"?`/api/runs/${RID}/source`:`/api/runs/${RID}/out/${n}.mp4`;v.muted=was;v.volume=vol;if(!quiet)v.play().catch(()=>{})}
 
 /* playhead + karaoke */
 $("#vid").addEventListener("timeupdate",()=>{const v=$("#vid");$("#tlt").textContent=`${fmt(v.currentTime)} / ${fmt(CUR==="source"?DUR:v.duration)}`;
+  $("#tTime").textContent=`${fmt(v.currentTime)} / ${fmt(v.duration||0)}`;
+  if(PREVIEW_UNTIL!=null&&v.currentTime>=PREVIEW_UNTIL){v.pause();prevOff()}
   if(CUR!=="source"||!DUR)return;$("#playhead").style.left=pct(v.currentTime);
   const t=v.currentTime;const cur=$("#tx .w.cur");if(cur&&+cur.dataset.t<=t&&t<(D.words[+cur.dataset.i]?.end??0))return;cur?.classList.remove("cur");
   const ws=D.words||[];let lo=0,hi=ws.length-1,k=-1;while(lo<=hi){const m=(lo+hi)>>1;if(ws[m].start<=t){k=m;lo=m+1}else hi=m-1}
