@@ -40,8 +40,29 @@ def analyze(run: Run, src):
         if not tr["words"]:
             raise ValueError("No speech was detected in this recording.")
         rms = ft.rms_frames(ft.load_pcm(src))
+        audio_analysis.classify_words(tr["words"], rms)
+        run.save("transcript.json", tr)
         units = planner.make_units(tr["words"])
         ac = audio_analysis.analyze_units(units, rms)
+        untrans = audio_analysis.untranscribed_speech(tr["words"], rms, info["duration"])
+        if any(r["audible"] for r in untrans):
+            run.log("recover", f"{sum(r['audible'] for r in untrans)} faint stretch(es) have enough SNR but no transcript: "
+                               "boosting and re-transcribing them on their own")
+            rec = audio_analysis.recover_faint_speech(tr["words"], ft.load_pcm(src), untrans,
+                                                      lambda clip: transcribe(clip, language=tr["language"])["words"])
+            for r in rec:
+                run.log("recover", f"Recovered {r['recovered_words']} words at {r['start']:.1f}s after boosting: keeping it, boosted and captioned")
+            if rec:
+                run.save("transcript.json", tr)
+                units = planner.make_units(tr["words"])
+                ac = audio_analysis.analyze_units(units, rms)
+                run.save("units.json", units)
+                untrans = audio_analysis.untranscribed_speech(tr["words"], rms, info["duration"])
+        ac["untranscribed"] = untrans
+        run.save("acoustics.json", ac)
+        for r in ac["untranscribed"]:
+            run.log("acoustics", f"Faint speech with no transcribable words at {r['start']:.1f}-{r['end']:.1f}s "
+                                 f"(SNR {r['snr_db']} dB): removed and marked" + ("; flagged for human review" if r["audible"] else ""))
         run.save("units.json", units)
         run.save("acoustics.json", ac)
         faint = [u for u in units if u["speech"] != "main"]
@@ -79,7 +100,7 @@ def job_specs(units, p):
     return jobs
 
 
-def _overlays(job, segs, words, units, out_dur, caption_shift=0.0, max_words=4):
+def _overlays(job, segs, words, units, out_dur, caption_shift=0.0, max_words=4, untranscribed=None):
     ow = E.output_words(segs, words, units)
     for w in ow:
         w["start"] = max(0.0, w["start"] + caption_shift); w["end"] = max(w["start"] + 0.05, w["end"] + caption_shift)
@@ -89,10 +110,11 @@ def _overlays(job, segs, words, units, out_dur, caption_shift=0.0, max_words=4):
         ovs.append(dict(start=0.0, end=out_dur, text=job["title"], pos="top"))
     if job["kind"] == "clean":
         kept = set(job["units"])
-        for u in units:
-            if u["speech"] == "faint_inaudible" and u["id"] not in kept:
-                t = E.source_to_output(segs, u["end"])
-                ovs.append(dict(start=t, end=min(out_dur, t + 3.0), text="[Inaudible student question removed]", pos="top"))
+        spans = [u["end"] for u in units if u["speech"] == "faint_inaudible" and u["id"] not in kept]
+        spans += [r["end"] for r in (untranscribed or [])]
+        for end in sorted(spans):
+            t = E.source_to_output(segs, end)
+            ovs.append(dict(start=t, end=min(out_dur, t + 3.0), text="[Inaudible student question removed]", pos="top"))
     return ow, caps, ovs
 
 
@@ -136,7 +158,8 @@ def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify
             run.log("check", f"{name} v{it}: {len(mv)} cut(s) would land mid-word ({', '.join(v['word'] for v in mv[:4])}); snapping to word edges")
             segs = E.fix_midword(segs, words, mv)
         out_dur = E.total_duration(segs)
-        ow, caps, ovs = _overlays(job, segs, words, units, out_dur, state["caption_shift"], state["max_words"])
+        ow, caps, ovs = _overlays(job, segs, words, units, out_dur, state["caption_shift"], state["max_words"],
+                                  (run.load("acoustics.json") or {}).get("untranscribed"))
         ver = run.next_edl_version()
         run.save(f"edl_v{ver}.json", dict(job=name, iteration=it, platform=platform, units=unit_ids, state=state,
                                           segments=[{k: s[k] for k in ("start", "end", "gain_db", "unit")} for s in segs],

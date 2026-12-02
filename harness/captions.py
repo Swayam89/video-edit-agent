@@ -11,10 +11,22 @@ FONT_CANDIDATES = [
 ]
 
 
-def _font(size):
-    for p in FONT_CANDIDATES:
+DEVANAGARI_FONTS = [
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+    "/System/Library/Fonts/Supplemental/ITFDevanagari.ttc",
+    "/System/Library/Fonts/Kohinoor.ttc",
+]
+
+
+def _font(size, text=""):
+    import re
+    from PIL import features
+    cands = (DEVANAGARI_FONTS + FONT_CANDIDATES) if re.search(r"[\u0900-\u097F]", text) else FONT_CANDIDATES
+    engine = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+    for p in cands:
         if os.path.exists(p):
-            return ImageFont.truetype(p, size)
+            return ImageFont.truetype(p, size, layout_engine=engine)
     try:
         return ImageFont.load_default(size)
     except TypeError:
@@ -39,7 +51,7 @@ def chunk_words(words, max_chars=24, max_words=4, max_gap=0.45):
             gap = w["start"] - cur[-1]["end"]
             if (gap > max_gap or w.get("spk") != cur[-1].get("spk") or len(cur) >= max_words
                     or len(" ".join(x["w"] for x in cur) + " " + w["w"]) > max_chars
-                    or cur[-1]["w"].rstrip()[-1:] in ".?!"):
+                    or cur[-1]["w"].rstrip()[-1:] in ".?!।"):
                 flush()
         cur.append(w)
     flush()
@@ -70,7 +82,7 @@ def render_caption_pngs(captions, outdir, W, H):
     paths = []
     for i, c in enumerate(captions):
         top = c.get("pos") == "top"
-        font = _font(max(14, int(min(W, H * 0.75) * (0.045 if top else 0.062))))
+        font = _font(max(14, int(min(W, H * 0.75) * (0.045 if top else 0.062))), c["text"])
         d0 = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         c = dict(c, text=_wrap(c["text"], font, W * 0.86, d0))
         d = ImageDraw.Draw(Image.new("RGBA", (1, 1)))

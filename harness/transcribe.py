@@ -2,7 +2,8 @@
 import os, threading
 _model = None
 _lock = threading.Lock()
-FILLER_PROMPT = "Um, uh, so, like, you know, er, hmm. Okay."
+FILLER_PROMPT = os.environ.get("ASR_PROMPT", "Um, uh, so, like, you know, hmm. Okay, toh, matlab, achha, haan. "
+                               "तो, मतलब, अच्छा, हाँ, यानी.")
 
 
 def get_model(size=None):
@@ -20,7 +21,10 @@ def transcribe(path, language=None, size=None):
     from .ffmpeg_tools import load_pcm
     m = get_model(size)
     audio = load_pcm(path) if isinstance(path, str) else path
+    # multilingual=True re-detects the language per segment, so Hindi-English code-switching
+    # (common in Indian classrooms) is followed instead of being locked to the first 30 s.
     segs, info = m.transcribe(audio, word_timestamps=True, language=language, beam_size=5,
+                              multilingual=language is None and os.environ.get("ASR_MULTILINGUAL", "1") == "1",
                               initial_prompt=FILLER_PROMPT, vad_filter=False,
                               condition_on_previous_text=False)
     words = []

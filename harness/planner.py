@@ -15,28 +15,39 @@ Fairness by construction: nothing here uses ASR confidence, pitch, voice, name o
 """
 import difflib, json, os, re
 
-FILLERS = {"um", "uh", "erm", "er", "uhm", "hmm", "mm", "ah", "umm"}
+FILLERS = {"um", "uh", "erm", "er", "uhm", "hmm", "mm", "ah", "umm", "aaa", "ehh", "हम्म", "अं", "आ"}
+# Hindi/Hinglish discourse fillers: real words too ("matlab" = "meaning"), so like "like" they are
+# only cut when set off by commas or pauses.
+SOFT_FILLERS = {"like", "am", "aam", "amm", "matlab", "toh", "to", "yaani", "achha", "accha", "haan", "na",
+                "मतलब", "तो", "यानी", "अच्छा", "हाँ", "ना"}
 LIKE_NOT_FILLER_BEFORE = {"looks", "look", "looked", "looking", "seems", "seem", "seemed", "feel", "feels", "felt",
                           "sounds", "sound", "would", "i", "we", "they", "you", "don't", "didn't", "much", "just",
                           "things", "something", "anything", "nothing", "more", "less", "exactly", "really"}
 PAUSE_BREAK = 0.7
 RECAP_BUDGET = 55.0
 
-CUES = {
+CUES = {  # English + Hinglish (romanised) + Hindi (Devanagari)
     "story": ["let me tell you", "when i was", "i remember", "years ago", "true story", "back when", "my first job",
-              "once i", "a student of mine", "i once"],
+              "once i", "a student of mine", "i once",
+              "jab main", "ek baar", "ek kahani", "kahani sunata", "mere saath", "mujhe yaad hai",
+              "जब मैं", "एक बार", "कहानी", "मेरे साथ", "मुझे याद है"],
     "fact": ["interesting fact", "did you know", "studies show", "research shows", "fun fact", "it turns out",
-             "surprisingly", "the data shows"],
+             "surprisingly", "the data shows", "pata hai", "kya aap jaante", "interesting baat", "research kehti",
+             "क्या आप जानते", "पता है", "दिलचस्प बात", "रिसर्च"],
     "quote": ["the lesson is", "remember this", "never forget", "always remember", "my advice", "the most expensive",
-              "the key is", "the secret is"],
+              "the key is", "the secret is", "yaad rakhna", "yaad rakho", "seekh yeh", "याद रखना", "याद रखो", "सबसे महंगा"],
 }
 LOGISTICS = ["next class", "moving on", "read chapter", "on the exam", "homework", "attendance", "assignment",
-             "deadline", "submit", "quiz on", "office hours"]
-DEFINITION = [" is the ", " means ", "is called", "we use", "defined as", " is when ", "refers to"]
+             "deadline", "submit", "quiz on", "office hours", "agli class", "exam mein", "अगली क्लास", "exam में",
+             "पढ़ के आना", "padh ke aana"]
+DEFINITION = [" is the ", " means ", "is called", "we use", "defined as", " is when ", "refers to",
+              "matlab hai", "ko kehte hain", "kehte hain", "का मतलब", "मतलब है", "कहते हैं", "यानी"]
+TOPIC = ["today we", "talk about", "aaj hum", "baat karenge", "आज हम", "बात करेंगे", "के बारे में"]
 
 
 def norm(w):
-    return re.sub(r"[^\w']", "", w.lower())
+    # keep Devanagari vowel signs and viramas (Python's \w drops them)
+    return re.sub(r"[^\w'\u0900-\u097F]", "", w.lower())
 
 
 def is_filler(words, i):
@@ -50,9 +61,13 @@ def is_filler(words, i):
     nxt = words[i + 1] if i + 1 < len(words) else None
     set_off = w["w"].rstrip().endswith(",") or (prev is not None and prev["w"].rstrip().endswith(","))
     pause = (prev is not None and w["start"] - prev["end"] > 0.25) or (nxt is not None and nxt["start"] - w["end"] > 0.25)
-    if n == "like":
-        if prev is not None and norm(prev["w"]) in LIKE_NOT_FILLER_BEFORE:
+    if n in SOFT_FILLERS:
+        if n == "like" and prev is not None and norm(prev["w"]) in LIKE_NOT_FILLER_BEFORE:
             return False
+        if n in ("am", "aam", "amm") and prev is not None and norm(prev["w"]) in ("i", "i'm", "who", "what"):
+            return False  # "I am" is a verb; "Am," set off by commas is the transcriber's spelling of "um"
+        if n in ("to", "na"):  # too common as real words; only when fully isolated by pauses and commas
+            return w["w"].rstrip().endswith(",") and set_off and pause
         return w["w"].rstrip().endswith(",") or (set_off and pause)
     if n == "know" and prev is not None and norm(prev["w"]) == "you" and w["w"].rstrip().endswith(","):
         return True
@@ -64,10 +79,10 @@ def is_filler(words, i):
 def make_units(words):
     units, cur = [], []
     for i, w in enumerate(words):
-        if cur and w["start"] - cur[-1]["end"] > PAUSE_BREAK:
+        if cur and (w["start"] - cur[-1]["end"] > PAUSE_BREAK or w.get("cls", "main") != cur[-1].get("cls", "main")):
             units.append(cur); cur = []
         cur.append(dict(w, i=i))
-        if w["w"].rstrip()[-1:] in ".?!":
+        if w["w"].rstrip()[-1:] in ".?!।":  # । = Devanagari full stop
             units.append(cur); cur = []
     if cur:
         units.append(cur)
@@ -170,7 +185,7 @@ def heuristic_reels(units, words, max_len=50.0):
             if not _cue(u["text"], kind) or u["id"] in used[kind]:
                 continue
             ids = [u["id"]]
-            if kind == "quote" and re.search(r"(lesson is|remember this|my advice|key is|secret is)[^.?!]*[.?!:]?\s*$",
+            if kind == "quote" and re.search(r"(lesson is|remember this|my advice|key is|secret is|yaad rakhna|याद रखना)[^.?!।]*[.?!:।]?\s*$",
                                              u["text"].lower()) and u["id"] + 1 < len(units):
                 ids.append(u["id"] + 1)  # cue sentence introduces the quote that follows
             dur = sum(clean_duration(units[i], words) for i in ids)
@@ -205,7 +220,7 @@ def unit_importance(u, reel_units, dur=0.0):
     s, why = 0.0, []
     if any(c in t for c in DEFINITION):
         s += 3; why.append("defines a concept")
-    if "today we" in t or "talk about" in t:
+    if any(c in t for c in TOPIC):
         s += 3; why.append("states the topic")
     if u["id"] in reel_units:
         s += 2.5; why.append("story/fact/quote")
@@ -214,7 +229,7 @@ def unit_importance(u, reel_units, dur=0.0):
         s -= 6; why.append("logistics")
     if len(u["content"]) < 4:
         s -= 5; why.append("too short")
-    if "let me tell you" in t or "story" in t and len(u["content"]) < 8:
+    if ("let me tell you" in t or "story" in t or "कहानी" in t or "kahani" in t) and len(u["content"]) < 8:
         s -= 4; why.append("story lead-in without the story")
     if dur > 10:  # long anecdotes belong in their own reel; the recap prefers dense teaching lines
         s -= 0.3 * (dur - 10); why.append("long")

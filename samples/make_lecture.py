@@ -24,6 +24,24 @@ SCRIPT = [
              "That is called loss aversion, and it is why opportunity costs feel invisible.", 1.0, 0),
     ("prof", "For next class, um, read chapter three and, like, think about one choice you made this week.", 1.2, 0),
 ]
+# Same lecture, Hindi-English code-switched (as many Indian classes are). Line roles match SCRIPT 1:1.
+SCRIPT_HINGLISH = [
+    ("prof", "Good morning everyone. अं, तो आज हम, matlab, opportunity cost के बारे में बात करेंगे।", 2.6, 0),
+    ("prof", "Opportunity cost का मतलब है वो next best option जो आप छोड़ देते हैं जब आप कोई choice करते हैं।", 0.6, 0),
+    ("prof", "तो, अं, हर decision की एक hidden price होती है, वो option जो आपने नहीं चुना।", 3.0, 0),
+    ("prof", "मैं आपको एक कहानी सुनाता हूँ। जब मैं बाईस साल का था, मैंने एक छोटे startup का offer छोड़ कर एक safe bank job ली। "
+             "वो startup एक billion dollar company बन गया। मेरा पैसा नहीं गया, लेकिन opportunity cost बहुत बड़ी थी।", 1.0, 0),
+    ("prof", "अं, तो, matlab, lesson simple है।", 0.4, 0),
+    ("prof", "याद रखना, सबसे महंगा choice वो है जिसका आपको पता ही नहीं चलता।", 2.2, 0),
+    ("student", "Sir, अगर दूसरा option uncertain हो तो opportunity cost कैसे measure करें?", 0.8, -21),
+    ("prof", "Great question. हम expected value use करते हैं, यानी हर outcome को उसकी probability से weigh करते हैं।", 1.6, 0),
+    ("student", "क्या ये exam में आएगा?", 0.9, -42),
+    ("prof", "अं, अच्छा, moving on.", 2.4, 0),
+    ("prof", "एक interesting fact सुनिए। Studies show करती हैं कि लोग loss को gain से लगभग दो गुना ज़्यादा feel करते हैं। "
+             "इसे loss aversion कहते हैं, और इसीलिए opportunity cost दिखती नहीं है।", 1.0, 0),
+    ("prof", "Next class के लिए, अं, chapter three पढ़ के आना और, matlab, इस हफ़्ते की एक choice के बारे में सोचना।", 1.2, 0),
+]
+ROLES = dict(story=3, quote=5, fact=10, topic=0, definition=1, audible_q=6, buried_q=8)
 GROUND_TRUTH = dict(
     fillers=["Um", "like", "um", "Uh", "like", "Um", "um", "like"],
     story_unit_text="When I was twenty two", quote_text="The most expensive choice", fact_text="Studies show",
@@ -47,10 +65,13 @@ def slide(path, w=1280, h=720):
     img.save(path)
 
 
-def build(out, prof="Rishi", student="Samantha", rate=172):
+def build(out, prof="Rishi", student="Samantha", rate=172, script=None):
+    script = script or SCRIPT
     tmp = tempfile.mkdtemp()
-    parts = []
-    for i, (who, txt, pause, gain) in enumerate(SCRIPT):
+    parts, spans, t = [], [], 0.0
+    dur_of = lambda f: float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f],
+                                            capture_output=True, text=True).stdout)
+    for i, (who, txt, pause, gain) in enumerate(script):
         a = os.path.join(tmp, f"s{i}.aiff")
         subprocess.run(["say", "-v", prof if who == "prof" else student, "-r", str(rate), "-o", a, txt], check=True)
         w = os.path.join(tmp, f"s{i}.wav")
@@ -58,6 +79,9 @@ def build(out, prof="Rishi", student="Samantha", rate=172):
         sil = os.path.join(tmp, f"p{i}.wav")
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", str(pause), sil], check=True)
         parts += [w, sil]
+        d = dur_of(w)
+        spans.append(dict(line=i, speaker=who, text=txt, start=round(t, 3), end=round(t + d, 3)))
+        t += d + dur_of(sil)
     lst = os.path.join(tmp, "l.txt")
     open(lst, "w").write("".join(f"file '{p}'\n" for p in parts))
     voice = os.path.join(tmp, "voice.wav")
@@ -72,7 +96,7 @@ def build(out, prof="Rishi", student="Samantha", rate=172):
                     "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:normalize=0[a]",
                     "-map", "0:v", "-map", "[a]", "-t", str(dur), "-c:v", "libx264", "-preset", "veryfast",
                     "-tune", "stillimage", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", out], check=True)
-    return out
+    return spans
 
 
 if __name__ == "__main__":

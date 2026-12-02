@@ -14,7 +14,7 @@ colorTo: indigo
 sdk: docker
 app_port: 7860
 pinned: false
-short_description: Agent that edits class recordings into clean lectures and reels
+short_description: Agent that edits lecture recordings into reels
 ---
 
 """
