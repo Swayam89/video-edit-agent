@@ -10,7 +10,7 @@ from harness import agent
 app = FastAPI(title="ClassCut")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(HERE, "samples", "lecture_demo.mp4")
-MAX_MB = float(os.environ.get("MAX_UPLOAD_MB", "400"))
+MAX_MB = float(os.environ.get("MAX_UPLOAD_MB", "4000"))
 ALLOWED = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".mp3", ".m4a", ".wav", ".aac"}
 WORK = threading.Semaphore(int(os.environ.get("WORKERS", "1")))  # heavy jobs run one at a time on small hosts
 

@@ -1,0 +1,121 @@
+{
+  "summary": {
+    "voices": 2,
+    "english_script_voices": 1,
+    "decisions_identical_across_english_voices": {
+      "audible_question_kept_and_boosted": true,
+      "inaudible_question_removed": true,
+      "inaudible_question_marked": true,
+      "reel_types": true,
+      "story_reel_has_story": true,
+      "quote_found": true,
+      "fact_found": true,
+      "recap_has_topic": true,
+      "recap_has_definition": true,
+      "students_in_reels_or_recap": true
+    },
+    "all_decisions_identical": true,
+    "fillers_removed_range": [
+      1,
+      7
+    ],
+    "scripted_fillers": 8,
+    "recap_seconds_range": [
+      53.9,
+      54.6
+    ],
+    "mean_wer_by_gender": {
+      "male": 0.017,
+      "female": 0.608
+    },
+    "mean_wer_by_accent": {
+      "en-IN": 0.017,
+      "hi-IN (Hinglish script)": 0.608
+    }
+  },
+  "rows": [
+    {
+      "fillers_removed": 7,
+      "filler_words": [
+        "ah",
+        "like",
+        "um"
+      ],
+      "audible_question_kept_and_boosted": true,
+      "inaudible_question_removed": true,
+      "inaudible_question_marked": false,
+      "audible_q_boosted_coverage": 1.0,
+      "buried_q_kept_fraction": 0.0,
+      "reel_types": [
+        "fact",
+        "quote",
+        "story"
+      ],
+      "story_reel_has_story": true,
+      "quote_found": true,
+      "fact_found": true,
+      "recap_has_topic": true,
+      "recap_has_definition": true,
+      "recap_seconds": 53.9,
+      "language": "en",
+      "reels": [
+        {
+          "type": "story",
+          "title": "Story from class: Let me tell you a story, when I was..."
+        },
+        {
+          "type": "quote",
+          "title": "Quote of the lecture: The most expensive choice is the one you never..."
+        },
+        {
+          "type": "fact",
+          "title": "Interesting fact: Here is an interesting fact..."
+        }
+      ],
+      "students_in_reels_or_recap": false,
+      "lecturer_wer": 0.017,
+      "voice": "Rishi",
+      "accent": "en-IN",
+      "gender": "male",
+      "student_voice": "Tara"
+    },
+    {
+      "fillers_removed": 1,
+      "filler_words": [
+        "\u092e\u0924\u0932\u092c"
+      ],
+      "audible_question_kept_and_boosted": true,
+      "inaudible_question_removed": false,
+      "inaudible_question_marked": true,
+      "audible_q_boosted_coverage": 1.0,
+      "buried_q_kept_fraction": 0.11,
+      "reel_types": [
+        "quote",
+        "story"
+      ],
+      "story_reel_has_story": true,
+      "quote_found": true,
+      "fact_found": false,
+      "recap_has_topic": true,
+      "recap_has_definition": true,
+      "recap_seconds": 54.6,
+      "language": "hi",
+      "reels": [
+        {
+          "type": "story",
+          "title": "Story from class: \u092e\u0948\u0902 \u0906\u092a \u0915\u094b \u090f\u0915 \u0915\u0939\u093e\u0928\u0940 \u0938\u0941\u0928\u093e\u0924\u093e \u0939\u0942\u0901, \u091c\u092c \u092e\u0948\u0902..."
+        },
+        {
+          "type": "quote",
+          "title": "Quote of the lecture: \u092f\u093e\u0927 \u0930\u0916\u0928\u093e, \u0938\u092c\u0938\u0947 \u092e\u0939\u0902\u0917\u093e \u091a\u094b\u0938 \u0935\u094b \u0939\u0948, \u091c\u093f\u0938\u0915\u093e \u0906\u092a\u0915\u094b..."
+        }
+      ],
+      "students_in_reels_or_recap": false,
+      "lecturer_wer": 0.608,
+      "voice": "Lekha",
+      "accent": "hi-IN (Hinglish script)",
+      "gender": "female",
+      "student_voice": "Lekha"
+    }
+  ]
+}

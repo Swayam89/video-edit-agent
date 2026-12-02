@@ -13,6 +13,14 @@
 
 ---
 
+## ClassCut Studio (what you see)
+
+A three-pane editing studio built around the agent, so you can watch it work:
+- **Left, Recording:** drop a lecture (up to 4 GB) or use the sample; consent attestation; real edit settings (remove fillers, the pause threshold, 9:16 framing, music) and the outputs to render.
+- **Centre, the agent at work:** a pipeline tracker (Ingest → Transcribe → Measure → Plan → Review → Render → Check → Export); the lecture monitor with live overlays; a **waveform timeline** with a scan line that follows the real transcription progress and lanes for kept/cut sentences, fillers, trimmed pauses, student speech and reels; a **live transcript** where words appear as Whisper hears them (karaoke-highlighted during playback, click to jump); and the **agent console**.
+- **Right, Changes:** time saved, fillers cut, pauses trimmed, questions boosted or removed, and reels found; a filterable feed of every change with its reason (click to hear it, flip any sentence); the approval gate; and after rendering, each output's check report and any fixes.
+- **While rendering:** a progress ring driven by ffmpeg's real progress, the current output, iteration and phase (rendering / checking by re-listening / fixing), and a live ticker of check results. Finished outputs appear as tabs right away.
+
 ## The problem
 
 Every class at Masters Union is recorded, but almost nobody rewatches them. The recordings are long and uneven:
@@ -113,9 +121,30 @@ At most 3 iterations. Anything still failing is shown as **needs review**, never
 
 **The risk we designed against:** speech recognisers are usually less confident on some accents (Indian English, for example). An editor that used transcription confidence to decide what is "good" or "audible" would cut those speakers more often. So ClassCut **never uses ASR confidence for any decision**. The audible/inaudible decision for student questions uses only measured loudness against room noise (SNR), and editorial decisions use only the words. Confidence is only used to highlight words for the human reviewer. A unit test (`test_selection_ignores_asr_confidence`) checks that identical words with low confidence produce an identical plan.
 
-**The eval (`eval/bias_eval.py`):** the same lecture script (same 8 fillers, same story, quote and fact, same faint and buried student questions) spoken by 9 synthetic voices across Indian, US, British, Australian, Irish and South African English, 4 male and 5 female, with the student voice varied too. We compare every editorial decision across voices and report transcription accuracy per group.
+**The eval (`eval/bias_eval.py`):** the same lecture script (same 8 fillers, same story, quote and fact, same faint and buried student questions) spoken by 9 synthetic voices across Indian, US, British, Australian, Irish and South African English, 4 male and 5 female, with the student voice varied too, plus the same lecture in Hindi-English code-switching. We compare every editorial decision across voices and report transcription accuracy per group.
 
-_Results: see below (filled in from `eval/RESULTS.md`)._
+**Results** (`eval/results.json`, speech model `base`; every decision is scored against the true audio timing of each scripted line, not against the transcript):
+
+| Voice | Accent | Gender | Faint Q boosted & audible | Buried Q removed | Story reel | Quote | Fact | Recap has topic + definition | Students in reels/recap | Fillers caught (of 8) | Lecturer WER |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Rishi | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 2.2% |
+| Aman | en-IN | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 4 | 11.0% |
+| Tara | en-IN | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 16.6% |
+| Samantha | en-US | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 2.8% |
+| Ralph | en-US | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 9.9% |
+| Daniel | en-GB | male | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 8 | 3.9% |
+| Karen | en-AU | female | ✓ | ✓ | **✗** | ✓ | ✓ | ✓ | never | 8 | 13.8% |
+| Moira | en-IE | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 6 | 4.4% |
+| Tessa | en-ZA | female | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | never | 7 | 3.3% |
+| Lekha (Hinglish script) | hi-IN | female | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ | never | 3 | 149% |
+| Lekha, model `small` | hi-IN | female | ✓ | partly (11% kept) | ✓ | ✓ | ✗ | ✓ | never | 1 | 61% |
+
+What this shows, honestly:
+- **Same decisions across 9 English voices:** the faint question was recovered and boosted, the buried one removed, the quote and fact found, the recap correct, and students kept out of reels and the recap in **9 of 9**. The story reel was found in 8 of 9; for Karen (en-AU) the transcriber merged the story's lead-in differently.
+- **Fixed during the build because of this eval:** an earlier version recovered the faint question for only 5 of 9 voices (the transcriber skipped it entirely for some accents). We added the boost-and-re-transcribe loop, which lifted that to 9 of 9.
+- **Gender:** mean transcription error is 6.8% for male and 8.2% for female English voices; the editorial decisions above were the same.
+- **Where the model limits us:** filler recall (4–8 of 8) depends on whether Whisper writes the "um" down at all. Hinglish needs the bigger `small` model (149% → 61% WER), and even then misses some decisions. We report this rather than claim Hindi support is solved.
+- A question buried at the room-noise floor is always cut (it isn't speech the system can distinguish from noise), but it can only be *marked* when it is above the floor (6 of 9 voices).
 
 **Limitation, stated honestly:** these are synthetic OS voices, not real people. They isolate the variable (same words, only the voice changes) but don't replace testing with real, diverse speakers and classrooms. Transcription accuracy differences between accents come from the Whisper model and are reported, not hidden.
 

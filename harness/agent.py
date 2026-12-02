@@ -13,7 +13,7 @@ from .memory import Run, sha256, load_prefs, save_prefs
 from .transcribe import transcribe
 
 MAX_ITERS = int(os.environ.get("MAX_ITERS", "3"))
-MAX_SOURCE_MIN = float(os.environ.get("MAX_SOURCE_MIN", "25"))
+MAX_SOURCE_MIN = float(os.environ.get("MAX_SOURCE_MIN", "120"))
 VERIFY_MODEL = os.environ.get("VERIFY_MODEL", os.environ.get("WHISPER_MODEL", "base"))
 
 
