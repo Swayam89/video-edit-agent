@@ -8,3 +8,4 @@ samples/*.aiff
 demo/*.webm
 demo/*.aiff
 demo/marks.json
+public_runs/
