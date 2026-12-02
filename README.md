@@ -3,7 +3,7 @@
 `roadtoycmu` · RTY Buildathon #2 · **Team claudey** · **Track 03 · Video generation**
 
 **Live link:** [**Open ClassCut in Google Colab**](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb): `Runtime → Run all`; the web app opens inside the notebook (free CPU runtime, about 2–3 min setup). One-command alternative on any machine with Docker: `docker build -t classcut . && docker run -p 7860:7860 classcut`.
-**Demo video (1–2 min):** _link goes here (being uploaded)_
+**Demo video:** [**Watch on Google Drive**](https://drive.google.com/file/d/1oalo-h5Pf2KuJs_0QSKIw8l5mLmjTRod/view?usp=sharing)
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Swayam89/video-edit-agent/blob/main/ClassCut.ipynb)
 
