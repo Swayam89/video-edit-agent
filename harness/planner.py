@@ -35,7 +35,7 @@ CUES = {  # English + Hinglish (romanised) + Hindi (Devanagari)
               "जब मैं", "एक बार", "कहानी", "मेरे साथ", "मुझे याद है"],
     "fact": ["interesting fact", "did you know", "studies show", "research shows", "fun fact", "it turns out",
              "surprisingly", "the data shows", "pata hai", "kya aap jaante", "interesting baat", "research kehti",
-             "the reason is", "isliye", "is the biggest", "most companies", "in india", "crore", "billion",
+             "the reason is", "isliye", "is the biggest", "most companies", "in india",
              "क्या आप जानते", "पता है", "दिलचस्प बात", "रिसर्च"],
     "quote": ["the lesson is", "remember this", "never forget", "always remember", "my advice", "the most expensive",
               "the key is", "the secret is", "yaad rakhna", "yaad rakho", "seekh yeh", "याद रखना", "याद रखो", "सबसे महंगा",
