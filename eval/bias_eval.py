@@ -41,9 +41,10 @@ def run_one(prof, student, tmp, script=SCRIPT):
     rms = ft.rms_frames(ft.load_pcm(mp4))
     audio_analysis.classify_words(W, rms)
     ut = audio_analysis.untranscribed_speech(W, rms, spans[-1]["end"] + 1)
-    audio_analysis.recover_faint_speech(W, ft.load_pcm(mp4), ut, lambda c: transcribe(c, language=tr["language"])["words"])
+    audio_analysis.recover_faint_speech(W, ft.load_pcm(mp4), ut, lambda c: transcribe(c, language=tr["language"], mode=tr.get("mode"))["words"])
     units = planner.make_units(W)
     audio_analysis.analyze_units(units, rms)
+    audio_analysis.isolate_fillers(W, units, rms)
     p = planner.heuristic_plan(units, W)
     # measure against ground-truth audio timings, not against what the transcriber happened to output
     keep_ids = [d["unit"] for d in p["clean"] if d["keep"]]

@@ -40,7 +40,7 @@ Doing this by hand takes a video editor roughly an hour per lecture. That's why 
 
 | Output | Format | What the agent does |
 |---|---|---|
-| **Clean lecture** | 16:9 | Cuts um/uh, and "like"/"you know" only when used as fillers. Shortens pauses to about 0.2 s. Boosts and denoises a faint student question if it can be recovered (captioned **Q:**); otherwise removes it and shows *[Inaudible student question removed]*. |
+| **Clean lecture** | 16:9 | Cuts um/uh (and "like"/"matlab"/"toh" when used as fillers) **only when they stand alone between silences**; dead air over 1 s becomes a natural 0.4 s pause; every sentence stays whole. Boosts and denoises a faint student question if it can be recovered (captioned **Q:**); otherwise removes it and shows *[Inaudible student question removed]*. |
 | **Story / fact / quote reels** | 9:16 | Finds the professor's personal stories, surprising facts and quotable lines; each is a 6–50 s clip with a title bar and captions. |
 | **Lecture in 60 seconds** | 9:16 | The key teaching sentences (topic, definitions, the quote, the fact), whole and in original order, labelled "excerpts in original order". |
 
@@ -77,9 +77,10 @@ We ran a real 4.6-minute class recording through it (room-camera audio; the prof
 | Transcript was gibberish, under 50% right | Whisper `base` is too small for far-field Hinglish; our filler prompt contained Devanagari, which pushed even English speech into Devanagari; greedy decoding fell into repetition loops ("gegegege…") | `small` model by default; per-language prompts (English, or **romanised Hinglish**, the way students actually write it); beam search 5 with a repetition penalty and a compression-ratio guard; speech band-pass, denoise and loudness levelling on the audio fed to the recogniser |
 | Detected the wrong language | Language was guessed from the first 30 s, which was pre-class chatter | Detect from 4 stretches; if the lecture is Hindi or another Indic language, transcribe as romanised Hinglish |
 | 3+ minutes to analyse 4.6 minutes | Sequential decoding | Batched decoding on Apple Metal / GPU (see Speed) |
-| Rendering slower than real time | One filter branch per cut and one overlay layer per caption | Single-pass cutting and one pre-composed caption track, plus hardware encode |
+| Rendering slower than real time | One filter branch per cut and one overlay layer per caption | Single-pass cutting and one pre-composed caption track, plus hardware encode (now ~5× real time) |
+| **The clean lecture was choppy: the professor got cut mid-sentence** | The edit kept only words the transcriber wrote down, so every missed or mistimed word became a cut; pauses were trimmed to 0.2 s; fillers were cut mid-flow | **Subtractive, editor-style cutting:** keep each sentence's full audio span (including words the transcriber missed); leave natural pauses under 1 s alone; shorten only truly silent gaps (energy-checked) to a 0.4 s breath; snap every cut outward to real silence; keep speech at the head and tail; cut a filler only when it stands alone between silences. On the real lecture: **26 choppy cuts → 7 cuts, all in quiet gaps** |
 
-**After the fixes, on the same recording:** 688 words of readable romanised Hinglish ("Non-executive kaun hote hain… jo log shareholders hote hai but employees of the company nahi hain… LIC ne mujhe representative bheja ki aap LIC ko represent karo… So they are known as non-executive directors aur directors ki sitting fees hoti hain"), 6 quiet stretches recovered by boosting and re-transcribing, one fact reel and a 55-second recap, analysed in **40 seconds**. It's still not perfect: some words are misheard in the far-field audio. The UI underlines low-confidence words for the reviewer, and a lapel mic or `WHISPER_MODEL=large-v3-turbo` would improve it further.
+**After the fixes, on the same recording:** upload to three finished, checked outputs in about **3 minutes**. The clean lecture keeps 4:18 of 4:35 (only silence removed, sentences intact); the fact reel and the 42-second recap pass every check (captions 94–96% match what is heard, about 0.05 s drift). The clean lecture is honestly flagged *needs review*, because the transcriber produced no words for some stretches of the professor's speech: those stretches are kept in the video but have no captions there. Transcript: 688 words of readable romanised Hinglish ("Non-executive kaun hote hain… jo log shareholders hote hai but employees of the company nahi hain… LIC ne mujhe representative bheja ki aap LIC ko represent karo… So they are known as non-executive directors aur directors ki sitting fees hoti hain"), 6 quiet stretches recovered by boosting and re-transcribing, one fact reel and a 55-second recap, analysed in **40 seconds**. It's still not perfect: some words are misheard in the far-field audio. The UI underlines low-confidence words for the reviewer, and a lapel mic or `WHISPER_MODEL=large-v3-turbo` would improve it further.
 
 ## How the harness works (Agent = Model + Harness)
 
@@ -119,7 +120,7 @@ After each render, the agent inspects the actual output file:
 
 | Check | Pass rule | Automatic fix |
 |---|---|---|
-| no mid-word cuts (pre-render) | no cut inside any word | include the word if it was planned, exclude it whole if not |
+| no mid-word cuts (pre-render) | no cut inside any word; cuts sit in energy-checked silence | include the word if it was planned, exclude it whole if not |
 | duration | output matches plan ±0.6 s | re-render |
 | platform length | ≤ 59 s for Shorts/Reels | tighten pauses, then drop the last sentence |
 | resolution | exactly 1280×720 / 720×1280 | re-render |

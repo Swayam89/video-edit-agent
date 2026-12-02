@@ -31,7 +31,8 @@ def hw():
         if mode != "off" and "h264_videotoolbox" in enc:
             _HW = dict(dec=["-hwaccel", "videotoolbox"] if "videotoolbox" in acc else [],
                        enc=["-c:v", "h264_videotoolbox", "-b:v", "5M", "-allow_sw", "1"], name="videotoolbox")
-        elif mode != "off" and "h264_nvenc" in enc and "cuda" in acc:
+        elif mode != "off" and "h264_nvenc" in enc and "cuda" in acc and shutil.which("nvidia-smi") and \
+                subprocess.run(["nvidia-smi", "-L"], capture_output=True).returncode == 0:  # ffmpeg lists NVENC even without a GPU
             _HW = dict(dec=["-hwaccel", "cuda"], enc=["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"], name="nvenc")
         else:
             _HW = dict(dec=[], enc=None, name="cpu")
