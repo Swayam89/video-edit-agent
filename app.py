@@ -35,7 +35,8 @@ def health():
 
 
 @app.post("/api/runs")
-async def create_run(consent: bool = Form(False), use_sample: bool = Form(False), file: UploadFile | None = File(None)):
+async def create_run(consent: bool = Form(False), use_sample: bool = Form(False), lang: str = Form("auto"),
+                     file: UploadFile | None = File(None)):
     if not consent:
         raise HTTPException(400, "Please confirm the recording is covered by your institution's recording consent.")
     run = Run()
@@ -60,7 +61,7 @@ async def create_run(consent: bool = Form(False), use_sample: bool = Form(False)
                     raise HTTPException(413, f"File larger than {MAX_MB:.0f} MB.")
                 f.write(chunk)
         name = file.filename
-    run.meta(upload=up, original_name=name, status="queued",
+    run.meta(upload=up, original_name=name, status="queued", lang_mode=lang if lang in ("auto", "en", "hi-en") else "auto",
              consent=dict(confirmed=True, statement="Recording covered by the institution's recording consent; "
                                                     "uploader is allowed to edit it.", at=time.time()))
     run.log("consent", "Uploader confirmed the recording is covered by institutional recording consent.")

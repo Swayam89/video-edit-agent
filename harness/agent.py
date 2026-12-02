@@ -38,9 +38,10 @@ def analyze(run: Run, src):
         run.log("transcribe", "Transcribing with word timestamps (faster-whisper, runs on this server)...")
         def _partial(ws):
             run.save("transcript_partial.json", dict(words=ws[-400:], upto=ws[-1]["end"] if ws else 0, count=len(ws)))
-        tr = transcribe(src, on_words=_partial)
+        mode = run.meta().get("lang_mode", "auto")
+        tr = transcribe(src, on_words=_partial, mode=mode)
         run.save("transcript.json", tr)
-        run.log("transcribe", f"{len(tr['words'])} words, language={tr['language']} ({tr['language_prob']:.0%}), model={tr['model']}")
+        run.log("transcribe", f"{len(tr['words'])} words, language={tr['language']} ({tr['language_prob']:.0%}), mode={tr['mode']}, model={tr['model']}")
         if not tr["words"]:
             raise ValueError("No speech was detected in this recording.")
         rms = ft.rms_frames(ft.load_pcm(src))
@@ -53,7 +54,7 @@ def analyze(run: Run, src):
             run.log("recover", f"{sum(r['audible'] for r in untrans)} faint stretch(es) have enough SNR but no transcript: "
                                "boosting and re-transcribing them on their own")
             rec = audio_analysis.recover_faint_speech(tr["words"], ft.load_pcm(src), untrans,
-                                                      lambda clip: transcribe(clip, language=tr["language"])["words"])
+                                                      lambda clip: transcribe(clip, language=tr["language"], mode=mode)["words"])
             for r in rec:
                 run.log("recover", f"Recovered {r['recovered_words']} words at {r['start']:.1f}s after boosting: keeping it, boosted and captioned")
             if rec:
@@ -135,7 +136,10 @@ def produce(run: Run, approved, options):
         if options.get("music"):
             music = ft.make_music_bed(run.path("music_bed.wav"), dur + 2)
             run.log("music", "Generated a royalty-free ambient bed (synthesised sine pad), ducked under speech.")
-        verify = lambda path: transcribe(path, size=VERIFY_MODEL)["words"]
+        tr0 = run.load("transcript.json") or {}
+        vmode = run.meta().get("lang_mode", "auto")
+        verify = lambda path: transcribe(path, size=None if vmode == "hi-en" else VERIFY_MODEL, mode=vmode,
+                                         language=tr0.get("language") if vmode != "hi-en" else None)["words"]
         results = {}
         for name in approved:
             job = jobs[name]

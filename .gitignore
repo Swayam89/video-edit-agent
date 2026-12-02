@@ -5,3 +5,6 @@ runs/
 *.pyc
 samples/*.aiff
 .DS_Store
+demo/*.webm
+demo/*.aiff
+demo/marks.json

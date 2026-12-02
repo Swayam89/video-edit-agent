@@ -214,6 +214,9 @@ input[type=range]{width:100%;accent-color:var(--vio)}
         <input type="file" id="file" accept="video/*,audio/*" hidden>
       </div>
       <button class="btn ghost" id="useSample"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Use the sample lecture</button>
+      <div style="margin-top:12px"><label style="display:block;margin-bottom:7px;color:#cfd4e2;font-size:12.5px">Lecture language</label>
+        <div class="seg" id="optLang"><button data-v="auto" class="on">Auto</button><button data-v="en">English</button><button data-v="hi-en">Hindi + English</button></div>
+        <div class="hint" style="margin-top:5px">Hindi + English follows code-switching per sentence (bigger speech model, slower).</div></div>
       <label class="consent"><input type="checkbox" id="consent"><span>This recording is covered by my institution's recording consent (e.g. Masters Union records every session) and I'm allowed to edit it.</span></label>
       <button class="btn primary" id="start">Start the agent</button>
       <div class="hint" id="upmsg" style="margin-top:8px;text-align:center"></div>
@@ -321,14 +324,14 @@ drop.addEventListener("drop",e=>{if(e.dataTransfer.files[0])pick(e.dataTransfer.
 function pick(f){FILE=f;$("#fname").textContent=f?`${f.name} · ${(f.size/1e6).toFixed(1)} MB`:"";if(f){$("#vid").src=URL.createObjectURL(f);$("#empty").style.display="none"}}
 $("#optPause").oninput=e=>{$("#pv").textContent=(+e.target.value).toFixed(2)+" s";if(D.units)renderChanges()};
 $("#optFill").onchange=()=>{if(D.units)renderChanges()};
-$$("#optFrame button").forEach(b=>b.onclick=()=>{$$("#optFrame button").forEach(x=>x.classList.remove("on"));b.classList.add("on")});
+["#optFrame","#optLang"].forEach(g=>$$(g+" button").forEach(b=>b.onclick=()=>{$$(g+" button").forEach(x=>x.classList.remove("on"));b.classList.add("on")}));
 $("#useSample").onclick=()=>start(true);$("#start").onclick=()=>start(false);
 fetch("/api/health").then(r=>r.json()).then(h=>{$("#engine").innerHTML=`planner <b>${h.planner==="llm"?"Claude":"heuristic"}</b>`});
 
 function start(sample){
   if(!$("#consent").checked){toast("Confirm the recording-consent statement first");$("#consent").parentElement.animate([{transform:"translateX(-4px)"},{transform:"translateX(4px)"},{transform:"none"}],{duration:250});return}
   if(!sample&&!FILE){toast("Drop a recording or use the sample lecture");return}
-  const fd=new FormData();fd.append("consent","true");if(sample)fd.append("use_sample","true");else fd.append("file",FILE);
+  const fd=new FormData();fd.append("consent","true");fd.append("lang",$("#optLang .on").dataset.v);if(sample)fd.append("use_sample","true");else fd.append("file",FILE);
   $("#start").disabled=$("#useSample").disabled=true;$("#upmsg").textContent=sample?"Loading sample…":"Uploading…";
   const xhr=new XMLHttpRequest();xhr.open("POST","/api/runs");
   if(!sample){$("#upbar").style.display="block";xhr.upload.onprogress=e=>{if(e.lengthComputable)$("#upbar i").style.width=(100*e.loaded/e.total)+"%"}}
@@ -348,7 +351,7 @@ async function poll(full){
   if(!WAVE&&d.meta.probe){fetch(`/api/runs/${RID}/waveform`).then(r=>r.json()).then(w=>{if(w.peaks&&w.peaks.length){WAVE=w.peaks;DUR=w.duration;drawWave();renderTimeline()}})}
   const s=d.meta.status;
   updateHeader(s);
-  if(s==="analyzing"||s==="queued")renderPartial();
+  if(s==="analyzing"||s==="queued"){showOverlay("analyze");renderPartial()}
   if(s!==lastStatus){
     if((s==="awaiting_approval"||s==="done")&&!full){return poll(true)}
     if((s==="rendering"||s==="queued_render")&&!D.units&&!full){return poll(true)}
