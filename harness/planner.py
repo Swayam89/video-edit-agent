@@ -186,8 +186,8 @@ def heuristic_reels(units, words, max_len=50.0):
                 continue
             ids = [u["id"]]
             if kind == "quote" and re.search(r"(lesson is|remember this|my advice|key is|secret is|yaad rakhna|याद रखना)[^.?!।]*[.?!:।]?\s*$",
-                                             u["text"].lower()) and u["id"] + 1 < len(units):
-                ids.append(u["id"] + 1)  # cue sentence introduces the quote that follows
+                                             u["text"].lower()) and u["id"] + 1 < len(units) and main(units[u["id"] + 1]):
+                ids.append(u["id"] + 1)  # cue sentence introduces the quote that follows (lecturer only)
             dur = sum(clean_duration(units[i], words) for i in ids)
             j = ids[-1] + 1
             while kind in ("story", "fact") and j < len(units):
@@ -349,7 +349,27 @@ def validate_recap(recap, units, words):
     return errs
 
 
+def enforce_privacy(p, units, log=print):
+    """Guardrail applied to EVERY plan, whichever brain made it: audience (student) speech never goes
+    into a reel or the recap. Offending reels are dropped; offending recap sentences are taken out."""
+    is_main = lambda i: 0 <= i < len(units) and units[i].get("speech", "main") == "main"
+    bad = [r for r in p["reels"] if not all(is_main(i) for i in r["units"])]
+    if bad:
+        log("guardrail", f"Privacy: dropped {len(bad)} reel(s) that contained student speech")
+        p["reels"] = [r for r in p["reels"] if r not in bad]
+    before = len(p["recap"]["units"])
+    p["recap"]["units"] = [c for c in p["recap"]["units"] if is_main(c["unit"])]
+    if len(p["recap"]["units"]) != before:
+        log("guardrail", f"Privacy: took {before - len(p['recap']['units'])} student sentence(s) out of the recap")
+    return p
+
+
 def plan(units, words, prefs=None, log=print):
+    p = _plan(units, words, prefs, log)
+    return enforce_privacy(p, units, log)
+
+
+def _plan(units, words, prefs=None, log=print):
     base = heuristic_plan(units, words, prefs)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         log("planner", "No ANTHROPIC_API_KEY set: using the deterministic heuristic planner")

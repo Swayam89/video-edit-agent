@@ -65,3 +65,14 @@ def test_selection_ignores_asr_confidence():
     for u in ua + ub:
         u["speech"] = "main"
     assert P.heuristic_plan(ua, a)["clean"] == P.heuristic_plan(ub, b)["clean"]
+
+
+def test_privacy_guardrail_applies_to_every_plan():
+    words = W("Remember this. Sir is this on the exam today please? The key point is supply.")
+    units = P.make_units(words)
+    for u in units:
+        u["speech"] = "main"
+    units[1]["speech"] = "faint_recoverable"
+    plan = dict(reels=[dict(units=[0, 1], type="quote", title="t")], recap=dict(units=[dict(unit=1), dict(unit=2)]))
+    P.enforce_privacy(plan, units, log=lambda *a: None)
+    assert plan["reels"] == [] and [c["unit"] for c in plan["recap"]["units"]] == [2]

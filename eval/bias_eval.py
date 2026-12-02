@@ -45,7 +45,7 @@ def run_one(prof, student, tmp, script=SCRIPT):
     units = planner.make_units(W)
     audio_analysis.analyze_units(units, rms)
     audio_analysis.isolate_fillers(W, units, rms)
-    p = planner.heuristic_plan(units, W)
+    p = planner.plan(units, W, log=lambda *a: None)   # same entry point (and guardrails) as the app
     # measure against ground-truth audio timings, not against what the transcriber happened to output
     keep_ids = [d["unit"] for d in p["clean"] if d["keep"]]
     gains = {d["unit"]: d["boost_db"] for d in p["clean"] if d.get("keep") and d.get("boost_db")}
