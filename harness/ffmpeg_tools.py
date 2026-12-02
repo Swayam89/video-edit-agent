@@ -104,7 +104,7 @@ def make_music_bed(dst, seconds, seed=0):
 
 
 def render(src, segments, overlays, out, platform, caption_dir, focus=0.5, gain_db=0.0,
-           music=None, music_db=-26.0, preview=False, has_video=True, ceiling_db=-1.5, frame="fit"):
+           music=None, music_db=-26.0, preview=False, has_video=True, ceiling_db=-1.5, frame="fit", progress_path=None):
     """Cut `segments` [{start,end,gain_db}] from src, join them, crop to the platform aspect, burn
     overlays (captions at the bottom, titles at the top) and normalise audio.
 
@@ -168,5 +168,19 @@ def render(src, segments, overlays, out, platform, caption_dir, focus=0.5, gain_
                     "-c:v", "libx264", "-preset", "ultrafast" if preview else "veryfast",
                     "-crf", "30" if preview else "23", "-c:a", "aac", "-b:a", "128k",
                     "-movflags", "+faststart", "-shortest", out]
+    if progress_path:
+        cmd[1:1] = ["-progress", progress_path, "-nostats"]
     run(cmd, timeout=1800)
     return out
+
+
+def waveform(rms, points=900):
+    """Downsampled loudness envelope (0..1) for the UI timeline."""
+    import numpy as np
+    if len(rms) == 0:
+        return []
+    k = max(1, len(rms) // points)
+    m = rms[: len(rms) // k * k].reshape(-1, k).max(axis=1)
+    db = 20 * np.log10(np.maximum(m, 1e-5))
+    v = np.clip((db + 60) / 60, 0, 1)
+    return [round(float(x), 3) for x in v]

@@ -33,8 +33,12 @@ def analyze(run: Run, src):
             raise ValueError("The file has no audio track, so there is nothing to transcribe.")
         if info["duration"] > MAX_SOURCE_MIN * 60:
             raise ValueError(f"Recording is {info['duration']/60:.0f} min; this deployment accepts up to {MAX_SOURCE_MIN:.0f} min.")
+        rms0 = ft.rms_frames(ft.load_pcm(src))
+        run.save("waveform.json", dict(duration=info["duration"], peaks=ft.waveform(rms0)))
         run.log("transcribe", "Transcribing with word timestamps (faster-whisper, runs on this server)...")
-        tr = transcribe(src)
+        def _partial(ws):
+            run.save("transcript_partial.json", dict(words=ws[-400:], upto=ws[-1]["end"] if ws else 0, count=len(ws)))
+        tr = transcribe(src, on_words=_partial)
         run.save("transcript.json", tr)
         run.log("transcribe", f"{len(tr['words'])} words, language={tr['language']} ({tr['language_prob']:.0%}), model={tr['model']}")
         if not tr["words"]:
@@ -136,7 +140,9 @@ def produce(run: Run, approved, options):
         for name in approved:
             job = jobs[name]
             results[name] = _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify, options)
+            run.save("results.json", results)
         run.save("results.json", results)
+        run.meta(active=None)
         bad = [n for n, r in results.items() if r["status"] != "passed"]
         run.meta(status="done", needs_review=bad)
         run.log("done", "All outputs passed every check." if not bad else f"Done. Needs human review: {bad}")
@@ -149,10 +155,13 @@ def produce(run: Run, approved, options):
 def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify, options):
     name, platform = job["name"], job["platform"]
     unit_ids = list(job["units"])
-    state = dict(gain_db=0.0, ceiling_db=-1.5, caption_shift=0.0, max_pause=0.45, max_words=4)
+    state = dict(gain_db=0.0, ceiling_db=-1.5, caption_shift=0.0, max_pause=float(options.get("max_pause", 0.45)), max_words=4)
+    drop_fillers = bool(options.get("drop_fillers", True))
     history, fix_log = [], []
     for it in range(1, MAX_ITERS + 1):
-        segs = E.build_edl(words, units, unit_ids, rms, max_pause=state["max_pause"], duration=dur, gains=job["gains"])
+        run.meta(active=dict(job=name, label=job["label"], iteration=it, phase="planning cuts"))
+        segs = E.build_edl(words, units, unit_ids, rms, max_pause=state["max_pause"], duration=dur, gains=job["gains"],
+                           drop_fillers=drop_fillers)
         mv = E.midword_violations(segs, words)
         if mv:
             run.log("check", f"{name} v{it}: {len(mv)} cut(s) would land mid-word ({', '.join(v['word'] for v in mv[:4])}); snapping to word edges")
@@ -166,8 +175,12 @@ def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify
                                           overlays=ovs, expected_duration=out_dur))
         out = run.path("out", f"{name}.mp4")
         run.log("render", f"{name} v{it}: {len(segs)} cuts -> {out_dur:.1f}s {ft.PLATFORMS[platform]['label']} (edl_v{ver})")
+        prog = run.path(f"progress_{name}.txt")
+        run.meta(active=dict(job=name, label=job["label"], iteration=it, phase="rendering", expected=out_dur,
+                             progress_file=os.path.basename(prog), cuts=len(segs)))
         ft.render(src, segs, ovs, out, platform, run.path("ovl", name), focus=float(options.get("focus", 0.5)), frame=options.get("frame", "fit"),
-                  gain_db=state["gain_db"], music=music, has_video=has_video, ceiling_db=state["ceiling_db"])
+                  gain_db=state["gain_db"], music=music, has_video=has_video, ceiling_db=state["ceiling_db"], progress_path=prog)
+        run.meta(active=dict(job=name, label=job["label"], iteration=it, phase="checking (re-listening to its own output)", expected=out_dur))
         res = K.check_render(out, out_dur, platform, caps, ow, transcribe_fn=verify)
         failed = [r for r in res if not r["ok"]]
         history.append(dict(iteration=it, edl=f"edl_v{ver}.json", checks=res))

@@ -75,12 +75,38 @@ def _get(rid):
     return Run(rid)
 
 
+def _progress(run, meta):
+    a = meta.get("active") or None
+    if not a:
+        return None
+    a = dict(a)
+    if a.get("progress_file") and a.get("expected"):
+        try:
+            txt = open(run.path(a["progress_file"])).read()
+            us = [int(x.split("=")[1]) for x in txt.splitlines() if x.startswith("out_time_us=") and x.split("=")[1].isdigit()]
+            a["pct"] = round(min(1.0, (us[-1] / 1e6) / a["expected"]), 3) if us else 0.0
+        except (OSError, ValueError, IndexError):
+            a["pct"] = 0.0
+    return a
+
+
 @app.get("/api/runs/{rid}")
-def get_run(rid: str, since: int = 0):
+def get_run(rid: str, since: int = 0, full: int = 1):
     run = _get(rid)
-    return dict(meta=run.meta(), logs=run.logs(since), plan=run.load("plan.json"), units=run.load("units.json"),
-                words=(run.load("transcript.json") or {}).get("words"), jobs=run.load("jobs.json"),
-                results=run.load("results.json"), acoustics=run.load("acoustics.json"))
+    meta = run.meta()
+    out = dict(meta=meta, logs=run.logs(since), progress=_progress(run, meta), results=run.load("results.json"))
+    if meta.get("status") in ("queued", "analyzing"):
+        out["partial"] = run.load("transcript_partial.json")
+    if full:
+        out.update(plan=run.load("plan.json"), units=run.load("units.json"),
+                   words=(run.load("transcript.json") or {}).get("words"), jobs=run.load("jobs.json"),
+                   acoustics=run.load("acoustics.json"))
+    return out
+
+
+@app.get("/api/runs/{rid}/waveform")
+def waveform(rid: str):
+    return _get(rid).load("waveform.json") or dict(duration=0, peaks=[])
 
 
 class Override(BaseModel):
@@ -102,6 +128,8 @@ class Approval(BaseModel):
     approver: str
     music: bool = False
     frame: str = "fit"
+    max_pause: float = 0.45
+    drop_fillers: bool = True
 
 
 @app.post("/api/runs/{rid}/approve")
@@ -119,7 +147,8 @@ def approve(rid: str, a: Approval):
     run.meta(approval=dict(by=a.approver.strip()[:80], at=time.time(), jobs=jobs))
     run.log("approval", f"Approved by {a.approver.strip()[:80]} for: {', '.join(jobs)}. Rendering starts; nothing is posted anywhere.")
     run.meta(status="queued_render")
-    _bg(agent.produce, run, jobs, dict(music=a.music, frame=a.frame if a.frame in ("fit", "crop") else "fit"))
+    _bg(agent.produce, run, jobs, dict(music=a.music, frame=a.frame if a.frame in ("fit", "crop") else "fit",
+                                       max_pause=min(2.0, max(0.2, a.max_pause)), drop_fillers=a.drop_fillers))
     return dict(ok=True)
 
 

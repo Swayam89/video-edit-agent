@@ -16,7 +16,7 @@ def get_model(size=None):
         return _model[1]
 
 
-def transcribe(path, language=None, size=None):
+def transcribe(path, language=None, size=None, on_words=None):
     """path: any audio/video file (decoded by ffmpeg, avoiding PyAV version issues) or a float32 16 kHz array."""
     from .ffmpeg_tools import load_pcm
     m = get_model(size)
@@ -33,6 +33,8 @@ def transcribe(path, language=None, size=None):
             t = w.word.strip()
             if t:
                 words.append(dict(w=t, start=round(w.start, 3), end=round(w.end, 3), p=round(float(w.probability), 3)))
+        if on_words:
+            on_words(words)
     return dict(language=info.language, language_prob=round(float(info.language_probability), 3),
                 duration=round(float(info.duration), 3), model=size or os.environ.get("WHISPER_MODEL", "base"),
                 words=words)
