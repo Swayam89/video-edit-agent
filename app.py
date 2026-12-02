@@ -116,6 +116,14 @@ def get_run(rid: str, since: int = 0, full: int = 1):
     return out
 
 
+@app.get("/api/runs/{rid}/estimate")
+def estimate(rid: str, max_pause: float = 1.0, drop_fillers: int = 1):
+    run = _get(rid)
+    if not run.load("jobs.json"):
+        raise HTTPException(409, "No plan yet")
+    return agent.estimate(run, min(3.0, max(0.5, max_pause)), bool(drop_fillers))
+
+
 @app.get("/api/runs/{rid}/waveform")
 def waveform(rid: str):
     return _get(rid).load("waveform.json") or dict(duration=0, peaks=[])

@@ -45,6 +45,8 @@ def analyze(run: Run, src):
         if not tr["words"]:
             raise ValueError("No speech was detected in this recording.")
         rms = ft.rms_frames(ft.load_pcm(src))
+        import numpy as _np
+        _np.save(run.path("rms.npy"), rms)  # cached so the UI can get exact length estimates instantly
         audio_analysis.classify_words(tr["words"], rms)
         run.save("transcript.json", tr)
         units = planner.make_units(tr["words"])
@@ -221,9 +223,27 @@ def _render_loop(run, job, words, units, rms, dur, has_video, src, music, verify
         fix_log.append(f"v{it}: " + ", ".join(fixes))
         run.log("fix", f"{name}: " + ", ".join(fixes) + f" -> re-render (iteration {it + 1}/{MAX_ITERS})")
     run.log("review", f"{name}: still failing after {len(history)} iteration(s); flagged for human review, not hidden.")
-    return dict(status="needs_review", iterations=len(history), file=f"out/{name}.mp4",
+    return dict(status="needs_review", iterations=len(history), file=f"out/{name}.mp4", duration=out_dur,
                 failed=[r["name"] for r in history[-1]["checks"] if not r["ok"]], label=job["label"],
                 checks=history[-1]["checks"], fixes=fix_log)
+
+
+def estimate(run: Run, max_pause=1.0, drop_fillers=True):
+    """Exact output lengths from the same cut-list builder the renderer uses (not a word-count guess)."""
+    import numpy as np
+    words, units = _ctx(run)
+    try:
+        rms = np.load(run.path("rms.npy"))
+    except FileNotFoundError:
+        rms = ft.rms_frames(ft.load_pcm(run.path(run.meta()["upload"])))
+        np.save(run.path("rms.npy"), rms)
+    dur = (run.meta().get("probe") or {}).get("duration")
+    out = {}
+    for j in run.load("jobs.json") or []:
+        segs = E.build_edl(words, units, j["units"], rms, max_pause=max_pause, duration=dur, gains=j["gains"],
+                           drop_fillers=drop_fillers)
+        out[j["name"]] = dict(seconds=E.total_duration(segs), cuts=max(0, len(segs) - 1))
+    return dict(source_seconds=dur, outputs=out, max_pause=max_pause)
 
 
 def human_override(run: Run, unit_id, keep):

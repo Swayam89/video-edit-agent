@@ -368,8 +368,8 @@ $("#file").onchange=e=>pick(e.target.files[0]);
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
 drop.addEventListener("drop",e=>{if(e.dataTransfer.files[0])pick(e.dataTransfer.files[0])});
 function pick(f){FILE=f;$("#fname").textContent=f?`${f.name} · ${(f.size/1e6).toFixed(1)} MB`:"";if(f){$("#vid").src=URL.createObjectURL(f);$("#empty").style.display="none"}}
-$("#optPause").oninput=e=>{$("#pv").textContent=(+e.target.value).toFixed(2)+" s";if(D.units)renderChanges()};
-$("#optFill").onchange=()=>{if(D.units)renderChanges()};
+$("#optPause").oninput=e=>{$("#pv").textContent=(+e.target.value).toFixed(2)+" s";if(D.units){renderChanges();fetchEstimate()}};
+$("#optFill").onchange=()=>{if(D.units){renderChanges();fetchEstimate()}};
 ["#optFrame","#optLang"].forEach(g=>$$(g+" button").forEach(b=>b.onclick=()=>{$$(g+" button").forEach(x=>x.classList.remove("on"));b.classList.add("on")}));
 $("#useSample").onclick=()=>start(true);$("#start").onclick=()=>start(false);
 fetch("/api/health").then(r=>r.json()).then(h=>{$("#engine").innerHTML=`planner <b>${h.planner==="llm"?"Claude":"heuristic"}</b>`});
@@ -454,7 +454,7 @@ function renderPartial(){const p=D.partial;const tx=$("#tx");
   $("#tx .caret")?.remove();tx.appendChild(frag);const c=document.createElement("span");c.className="caret";tx.appendChild(c);tx.scrollTop=tx.scrollHeight;shownWords=p.count}
 
 /* ---------- full plan rendering ---------- */
-function renderAll(){renderSession();renderTranscript();renderTimeline();renderChanges();renderOutputs();renderShorts();$("#approve").disabled=false}
+function renderAll(){renderSession();renderTranscript();renderTimeline();renderChanges();renderOutputs();renderShorts();fetchEstimate();$("#approve").disabled=false}
 let SHORTS_N=-1;
 function renderSession(){const m=D.meta,pr=m.probe||{},t=D.words||[];
   $("#session").innerHTML=`<dt>Source</dt><dd title="${esc(m.original_name)}">${esc(m.original_name)}</dd><dt>Duration</dt><dd>${fmt(pr.duration)} · ${pr.width}×${pr.height}</dd><dt>Language</dt><dd>${esc(D.plan?"auto, per segment":"-")}</dd><dt>Words</dt><dd>${t.length}</dd><dt>Planner</dt><dd>${esc(D.plan?D.plan.planner:"-")}</dd>`;
@@ -524,9 +524,17 @@ function renderChanges(){const items=changes();
   renderStats(items)}
 function cleanEstimate(){const dec=decOf(),mp=+$("#optPause").value,fillOn=$("#optFill").checked;let tot=0,prev=null;
   D.units.forEach(u=>{if(!dec[u.id]?.keep)return;const fs=new Set(fillOn?u.filler_idx:[]);u.word_idx.forEach(i=>{if(fs.has(i))return;const w=D.words[i];tot+=w.end-w.start;if(prev){const g=w.start-prev.end;tot+=g>mp?0.4:Math.max(0,g)}prev=w})});return tot}
-function renderStats(items){const c=k=>items.filter(i=>i.k===k).length;const src=D.meta.probe?.duration||DUR,cl=cleanEstimate();
-  $("#sSaved").textContent=`${fmt(src-cl)}`;$("#sSavedSub").textContent=`time saved · ${fmt(src)} → ≈${fmt(cl)} (${Math.round(100*(src-cl)/src)}% shorter)`;
-  $("#sFill").textContent=c("filler");$("#sPause").textContent=c("pause");$("#sBoost").textContent=c("boost");$("#sRemove").textContent=c("remove");$("#sReels").textContent=c("reel");$("#sRecap").textContent=D.plan?.recap?Math.round(D.plan.recap.est_seconds)+"s":"-"}
+/* exact lengths come from the agent's own cut list (/estimate); after rendering, from the real file */
+let EST=null,estT=null;
+function fetchEstimate(){clearTimeout(estT);estT=setTimeout(async()=>{if(!RID||!D.jobs)return;
+  const r=await fetch(`/api/runs/${RID}/estimate?max_pause=${+$("#optPause").value}&drop_fillers=${$("#optFill").checked?1:0}`);
+  if(r.ok){EST=await r.json();renderChanges()}},250)}
+function renderStats(items){const c=k=>items.filter(i=>i.k===k).length;const src=D.meta.probe?.duration||DUR;
+  const rendered=D.results?.clean_lecture?.duration, est=EST?.outputs?.clean_lecture?.seconds;
+  const cl=rendered??est??cleanEstimate(), how=rendered!=null?"rendered":est!=null?"planned cut list":"rough estimate";
+  $("#sSaved").textContent=`${fmt(src-cl)}`;$("#sSavedSub").textContent=`time saved · ${fmt(src)} → ${fmt(cl)} (${Math.round(100*(src-cl)/src)}% shorter, ${how})`;
+  $("#sFill").textContent=c("filler");$("#sPause").textContent=c("pause");$("#sBoost").textContent=c("boost");$("#sRemove").textContent=c("remove");$("#sReels").textContent=c("reel");
+  const rc=D.results?.recap_60s?.duration??EST?.outputs?.recap_60s?.seconds??D.plan?.recap?.est_seconds;$("#sRecap").textContent=rc!=null?Math.round(rc)+"s":"-"}
 function renderOutputs(){const jobs=D.jobs||[];const fmtOf=j=>j.platform==="youtube_16x9"?"16:9":"9:16";
   $("#outs").innerHTML=jobs.map(j=>`<label><input type="checkbox" class="job" value="${j.name}" checked ${D.meta.status!=="awaiting_approval"?"disabled":""}>${esc(j.kind==="clean"?"Clean full lecture":j.kind==="recap"?"Lecture in 60 seconds":j.title.split(":")[0])}<span class="fmt">${fmtOf(j)}</span></label>`).join("")}
 
@@ -546,7 +554,7 @@ $("#approve").onclick=async()=>{const jobs=$$(".job:checked").map(x=>x.value);co
 
 /* results + output tabs */
 function renderResults(){const res=D.results||{};const names=Object.keys(res);
-  if(names.length!==SHORTS_N&&D.plan){SHORTS_N=names.length;const keep=CUR==="shorts";renderShorts();if(keep)$("#shorts").classList.add("show")}
+  if(names.length!==SHORTS_N&&D.plan){SHORTS_N=names.length;const keep=CUR==="shorts";renderShorts();if(keep)$("#shorts").classList.add("show");if(D.units)renderChanges()}
   const have=new Set($$("#tabs .tab").map(t=>t.dataset.src));
   names.forEach(n=>{if(have.has(n))return;const r=res[n];const b=document.createElement("button");b.className="tab";b.dataset.src=n;
     b.innerHTML=`${esc(n.replace(/_/g," "))} <span class="${r.status==="passed"?"ok":"bad"}">${r.status==="passed"?"✓":"!"}</span>`;b.onclick=()=>selectTab(n);$("#tabs").appendChild(b)});
