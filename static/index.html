@@ -234,7 +234,8 @@ input[type=range]{width:100%;accent-color:var(--vio)}
   <div class="pipe" id="pipe"></div>
   <div class="hdr-r">
     <span class="chip" id="engine">planner <b>…</b></span>
-    <span class="chip" id="runid">no run</span>
+    <span class="chip" id="runid" hidden></span>
+    <button class="chip" id="newRun" hidden style="cursor:pointer;color:var(--ink)">+ New lecture</button>
     <span class="status" id="status"><i></i><span>idle</span></span>
   </div>
 </header>
@@ -381,7 +382,7 @@ function start(sample){
   const xhr=new XMLHttpRequest();xhr.open("POST","/api/runs");
   if(!sample){$("#upbar").style.display="block";xhr.upload.onprogress=e=>{if(e.lengthComputable)$("#upbar i").style.width=(100*e.loaded/e.total)+"%"}}
   xhr.onload=()=>{const j=JSON.parse(xhr.responseText||"{}");if(xhr.status!==200){$("#upmsg").textContent=j.detail||"Upload failed";$("#start").disabled=$("#useSample").disabled=false;return}
-    RID=j.id;location.hash="run="+RID;$("#runid").textContent="run "+RID.slice(-6);$("#upmsg").textContent="";$("#con").innerHTML="";
+    RID=j.id;try{sessionStorage.setItem("classcut_run",RID)}catch(e){}$("#newRun").hidden=false;$("#upmsg").textContent="";$("#con").innerHTML="";
     $("#empty").style.display="none";$("#vid").src=`/api/runs/${RID}/source`;showOverlay("analyze");poll(true)};
   xhr.send(fd);
 }
@@ -541,7 +542,11 @@ function renderOutputs(){const jobs=D.jobs||[];const fmtOf=j=>j.platform==="yout
 function lockApproved(){const a=D.meta.approval;if(!a)return;$("#approve").disabled=true;$("#approve").textContent="✓ Approved";
   $("#apnote").textContent="Nothing is posted; outputs are download-only.";$$(".job,#optFill,#optPause,#optMusic").forEach(x=>x.disabled=true);$$("#feed .tog").forEach(b=>b.style.display="none")}
 /* resume a run from the URL (#run=ID) */
-(function(){const m=location.hash.match(/run=([\w-]+)/);if(!m)return;RID=m[1];$("#runid").textContent="run "+RID.slice(-6);$("#empty").style.display="none";
+(function(){const m=location.hash.match(/run=([\w-]+)/);let id=m?m[1]:null;
+  if(m){try{sessionStorage.setItem("classcut_run",id)}catch(e){}history.replaceState(null,"",location.pathname)}  // keep IDs out of the address bar
+  if(!id){try{id=sessionStorage.getItem("classcut_run")}catch(e){}}
+  $("#newRun").onclick=()=>{try{sessionStorage.removeItem("classcut_run")}catch(e){}location.replace(location.pathname)};
+  if(!id)return;RID=id;$("#newRun").hidden=false;$("#empty").style.display="none";
   $("#start").disabled=$("#useSample").disabled=true;$("#vid").src=`/api/runs/${RID}/source`;$("#con").innerHTML="";poll(true)})();
 /* approve */
 $("#approve").onclick=async()=>{const jobs=$$(".job:checked").map(x=>x.value);const name="";
