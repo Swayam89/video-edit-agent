@@ -192,7 +192,9 @@ docker build -t classcut . && docker run -p 7860:7860 classcut
 ```
 then open http://localhost:7860. Optional: `-e ANTHROPIC_API_KEY=...` to use Claude as the planner.
 
-**Without Docker** (Python 3.11+, ffmpeg on PATH):
+**On your own machine, one script** (Python 3.11+, ffmpeg on PATH): `./run_local.sh` sets up `.venv` on first run, serves http://localhost:7860 and restarts the server if it crashes.
+
+**Without Docker, by hand:**
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/uvicorn app:app --port 7860
 ```
